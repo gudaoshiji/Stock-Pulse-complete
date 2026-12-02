@@ -1,0 +1,41 @@
+# 项目自审记录（本地生成版）
+
+## 已实现
+
+| 项目 | 实现位置 |
+|---|---|
+| 中文首页、导航、查询表单 | frontend/index.html、frontend/src/styles.css |
+| 真实 HTTP 请求、搜索联想、查询竞争处理 | frontend/src/api.js、frontend/src/app.js |
+| 报价、OHLCV、图表缩放拖动、悬停 | frontend/src/app.js、frontend/src/chart.js |
+| 主题、涨跌配色、本地偏好 | frontend/src/app.js、frontend/src/styles.css |
+| 热门卡片及迷你图 | frontend/src/app.js 的 initWatchlist、miniChart |
+| 健康、搜索、报价、历史接口 | backend/app/main.py |
+| 确定性模拟行情、聚合逻辑 | backend/app/data.py |
+| 响应模型 | backend/app/schemas.py |
+| 本地/服务器启动、管理及开发代理 | scripts/start.sh、scripts/manage.sh、scripts/dev_frontend.py |
+
+## 实际验证结果
+
+当前容器 Python 3.13.5、Node 22.16.0。以下为本次实际执行，不代表学校服务器结果。
+
+| 命令 | 结果 |
+|---|---|
+| python -m pytest backend/tests -q | 13 passed：健康、搜索、8 个标的全周期数据一致性、非法参数、别名、静态文件 |
+| npm --prefix frontend run check | 通过三个 ES 模块语法检查 |
+| python scripts/smoke.py | 通过；实际启动 Uvicorn，首页、静态 JS、健康、报价、历史请求均 HTTP 200，并校验 NVDA 数据一致性 |
+| Chromium / Playwright | 当前环境访问本地测试 URL 返回 net::ERR_BLOCKED_BY_ADMINISTRATOR；未完成浏览器交互、截图或响应式验证 |
+
+后端测试覆盖文件 backend/tests/test_api.py。真实 HTTP 测试覆盖 scripts/smoke.py。浏览器端到端脚本 tests/e2e.py 已编写，需在本机重新执行；其中的断言不代表已经通过。未验证 Linux 后台服务在学校服务器退出 SSH 后持续运行。
+
+## 决策与局限
+
+- 原技术方案 React/Vite/Tailwind/Lightweight Charts 因 npm 仓库访问未成功，改用原生 JavaScript/CSS/SVG，满足框架不限及前后端 HTTP 分离原则；无 TypeScript 或 React 构建，不能声称通过其类型检查或构建测试。
+- 当前仅模拟数据，真实行情适配器尚未实现。固定模拟样本日、简化交易日历；未知代码返回提示。行情区固定暗黑，主题切换适用于品牌和热门行情区。
+- 当前界面以约定的 Apple 风格设计原则实现，未进行实际视觉截图比对或浏览器验收。自研 SVG 图表不是 Lightweight Charts；不承诺金融终端级性能或完整可访问性。
+- Swagger UI 默认 CDN 在离线网络可能不可用，原始 OpenAPI JSON 可独立访问。
+- 学校 Web 端口和外部访问方式未确认，未上传 GitHub、未登录学校服务器、未部署，不提供虚假在线链接。
+- 按用户要求暂不生成一页纸学术报告。
+
+## 下一步
+
+Codex 打开项目后优先运行本地服务与 Playwright，修复实际 UI/交互问题；根据老师服务器约束验证部署，最后依据实际测试结果编写报告。

@@ -1,0 +1,1 @@
+{"name":"stock-pulse-frontend","version":"1.0.0","private":true,"type":"module","scripts":{"check":"node --check src/api.js && node --check src/app.js && node --check src/chart.js"}}
