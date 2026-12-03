@@ -9,3 +9,4 @@ screenshots/
 
 .run/
 node_modules/
+.cache/

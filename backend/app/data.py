@@ -10,6 +10,7 @@ from .schemas import Stock, Quote, Candle, History, Range
 AS_OF = date(2026, 11, 27)
 CATALOG = {
     'AAPL': ('苹果公司', 'US', 'NASDAQ', 'USD', 235, 32, 15_000_000_000, False, 'pingguo'),
+    'IBM': ('IBM', 'US', 'NYSE', 'USD', 250, 30, 900_000_000, False, 'ibm'),
     'NVDA': ('英伟达', 'US', 'NASDAQ', 'USD', 145, 42, 24_000_000_000, False, 'yingweida'),
     'TSLA': ('特斯拉', 'US', 'NASDAQ', 'USD', 310, 65, 3_200_000_000, False, 'tesila'),
     'MSFT': ('微软', 'US', 'NASDAQ', 'USD', 420, 34, 7_400_000_000, False, 'weiruan'),

@@ -2,6 +2,7 @@ from typing import Literal
 from pydantic import BaseModel
 
 Range = Literal['1D', '5D', '1M', '1Y']
+DataSource = Literal['mock', 'alpha_vantage', 'alpha_vantage_demo']
 
 class Stock(BaseModel):
     symbol: str
@@ -20,10 +21,12 @@ class Quote(Stock):
     high: float
     low: float
     volume: int
-    turnover: float
+    turnover: float | None = None
     pe: float | None = None
     market_cap: float | None = None
     is_mock: bool = True
+    is_stale: bool = False
+    data_source: DataSource = 'mock'
     as_of: str
 
 class Candle(BaseModel):
@@ -39,6 +42,8 @@ class History(BaseModel):
     range: Range
     points: list[Candle]
     is_mock: bool = True
+    is_stale: bool = False
+    data_source: DataSource = 'mock'
 
 class SearchResult(BaseModel):
     items: list[Stock]

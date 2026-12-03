@@ -49,7 +49,7 @@
 - 新增 `MARKET_DATA_MODE=mock|real` 配置，缺省为 `mock`，使现有部署和无密钥环境仍可启动。未知模式在应用启动时明确失败，避免配置拼写错误悄悄选中错误数据源。
 - `real` 模式通过 `MARKET_DATA_PROVIDER` 选择实现，并从服务器环境读取 provider token、超时和缓存 TTL。token 不写入前端、仓库、异常响应或日志。
 - 将现有固定 `adapter = MockDataAdapter()` 改为启动时构造的适配器实例；保留同一 `/api/v1/stocks/search`、`/{symbol}/quote` 和 `/{symbol}/history` 路径及成功响应字段。真实模式的 `is_mock=false`，Mock 模式仍为 `true`。
-- 真实 provider 实现独立类，负责供应商 symbol 映射、响应校验、币种/交易所映射、时区转换和模型构造。HTTP 传输、provider 原始 JSON 和对外 schema 分层，避免供应商字段泄漏至 API 契约。
+- 真实 provider 实现独立类，负责供应商 symbol 映射、响应校验、币种/交易所映射、时区转换和模型构造。优先使用 Alpha Vantage `TIME_SERIES_DAILY` 的 `outputsize=compact` 构造报价和历史，避免依赖免费额度不一定包含的 `GLOBAL_QUOTE` 字段。HTTP 传输、provider 原始 JSON 和对外 schema 分层，避免供应商字段泄漏至 API 契约。
 - 当前运行依赖只有 FastAPI、Uvicorn、Pydantic，见 `backend/requirements.txt`。首个 provider 优先通过 Python 标准库 `urllib.request` 调用 REST HTTPS，避免部署时新增 PyPI 包下载；标准库同步 I/O 放在当前同步 FastAPI 路由/线程池路径内。若将来选用 SDK，需提供离线 wheelhouse 或学校允许的内部镜像安装流程。
 
 ### API 兼容和数据一致性
@@ -84,5 +84,21 @@
 - Twelve Data 交易所目录与市场档位：[Exchanges](https://twelvedata.com/exchanges)
 - Alpha Vantage 免费额度、教育项目和美股实时/延迟说明：[Support / API Key](https://www.alphavantage.co/support/#api-key)
 - Alpha Vantage 市场、时间序列及指数 API 文档：[API Documentation](https://www.alphavantage.co/documentation/)
+- Alpha Vantage 免费用途及商业用途定义：[Terms of Service](https://www.alphavantage.co/terms_of_service/)
 - Tushare Pro 各接口积分、权限和更新时间：[积分与权限表](https://tushare.pro/document/1?doc_id=108)
 - Tushare Pro API 目录及行情接口说明：[数据接口文档](https://tushare.pro/document/2)
+
+## V2.0 本地实施与实测补充
+
+- V2.0 实现使用 Alpha Vantage REST API，不新增 Python 运行依赖。页面模式切换和 `MARKET_DATA_MODE` 默认值共同控制来源，Mock 仍为默认环境配置；REST 查询可通过 `mode` 显式选源。
+- Alpha Vantage 官方支持页说明多数免费数据集每日 25 次请求，经验证的教育项目可申请更高调用额度；美股实时和 15 分钟延迟数据不属于免费计划。2026-12-02 曾用官方 `demo` Key 调用 `GLOBAL_QUOTE` 验证过 IBM 示例报价，但 demo Key 的日线接口明确返回需要申请正式 Key 的提示；该演示响应不代表真实行情，也不能用于当前免费日线适配器验收。
+- 免费 demo 仅作为接口连通与教学样例验证，不用于真实用户的完整行情访问。申请个人免费 Key 后可配置 `ALPHA_VANTAGE_API_KEY`；申请方式见 README.md。公开资料没有明确证明免费教育计划允许将数据向不特定公众的网站用户展示，因此部署真实模式前需取得供应商明确答复。生产站点在此确认前应继续保持 Mock。
+- 默认股票列表只开放 AAPL、NVDA、TSLA、MSFT，并允许通过 `ALPHA_VANTAGE_SYMBOL_MAP` 给已有目录代码配置供应商代码。US 默认列表以外的代码、A/H 股票及指数未做 API Key 实测；仍属未验证覆盖范围。
+- 当前正式 Key 验证状态：本地进程环境中未配置 `ALPHA_VANTAGE_API_KEY`，项目根目录与父目录都没有 `.env` 文件。因此本次可运行自动化 fixture 回归，但不能声称已经用用户的正式 Key 完成上游请求。请在运行后端的本地 shell 设置该环境变量后执行 README 中的真实行情核验步骤。没有 Key 时真实请求应明确报配置错误，Mock 仍可用。
+- 免费套餐 UI 行为：真实模式自动改选 5D 日线，禁用分时按钮并通过 tooltip 和图表脚注说明原因；启动真实模式不再并发刷新整个热门卡片列表，点击标的后才请求。
+- 加载错误行为：首次行情加载失败时以“行情暂不可用”替换初始占位文案，清除图表 busy 状态并显示可重试错误；保留已有成功行情时继续保留旧数据显示。
+- 回归覆盖：自动化测试确认日线历史解析、quote/history 单次上游调用、`outputsize=compact`、缺失字段定位、API Key/套餐权限错误及 Mock 独立可用。
+- 动态搜索使用免费 `SYMBOL_SEARCH`，对 2 个或更多字符的本地目录未命中词查询上游；搜索数据短暂缓存在进程内，搜索文本不写入统计或磁盘。
+- `GET /api/v1/market-data/stats` 提供当前进程真实上游请求数（含重试）、按函数的请求数、内存缓存命中/未命中、stale 回退和 SQLite 命中数。统计不含 API Key、URL、查询词或 symbol。
+- 官方 Terms of Service 将个人非商业许可和可商业访问分开，并把向 User 之外的个人或实体提供访问列入 commercial use。公开学校网站在获得书面许可前不得使用免费 Key 对外提供真实行情。可选 SQLite OHLC 缓存默认关闭，仅本地个人授权测试或另有存储授权时显式打开，并限定 TTL 清理。
+- V2.0 本地回归：后端 fixture、前端语法、HTTP smoke 和 Chromium E2E 结果见 `PROJECT_REVIEW.md`。学校反向代理和部署服务器没有连接或改动。
