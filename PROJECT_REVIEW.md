@@ -39,3 +39,11 @@
 ## 下一步
 
 Codex 打开项目后优先运行本地服务与 Playwright，修复实际 UI/交互问题；根据老师服务器约束验证部署，最后依据实际测试结果编写报告。
+
+## 2026-12-07：JuFlow 多源数据研究（后续范围以用户最新指令为准）
+
+当前只在 `feature/a-share-intel` 做数据研究，暂停前端、PDF 单项修复和任何部署。此前后端提交 `2a65f35` 与质量研究 `ac4e9d1` 保留；`backend/`、`frontend/` 无修改。
+
+实际执行 `python -X utf8 research/juflow/study.py`，默认离线复核本地真实样本，得到 13 条记录（9 条既有公告文本、2 条既有新闻摘要、2 篇新公开页面正文）。新正文使用固定 JuFlow 原始 fetch 基类加明确标注的研究配置；不是宣称所有原版金融适配器可用。已保存 1 条原 PDF 损坏失败案例及跨来源清洗误删限定语案例，详细聚合结论见 `JUFLOW_MULTI_SOURCE_STUDY.md`。
+
+`python -m pytest backend/tests -q` 实测 18 passed（1 个 Starlette/AnyIO 弃用警告）；`python scripts/smoke.py` PASS。没有运行 JuFlow 全项目服务/测试，没有额外进行 UI 验收。所有原始响应、正文对照、源码快照和 JSONL 数据集仅存 Git 忽略目录 `research/juflow/private/`；原公告数据库只读复用且哈希不变。没有扩大公告抓取、合并 main、推送原始数据或访问学校服务器。
