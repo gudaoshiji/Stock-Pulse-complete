@@ -15,7 +15,7 @@ Pulse 是一款面向 Vibe Coding 课程的中文股票行情查询与可视化 
 - 提供面积走势、K 线和成交量图，支持 1D、5D、1M、1Y 周期，以及悬停读数、缩放、拖动和重置。
 - 支持搜索建议、快捷查询、热门行情卡片、浅色/深色品牌主题及涨跌配色切换。
 - 提供加载、无匹配、非法输入、网络失败和重试提示。
-- 独立后端实验 API 可抓取巨潮资讯 A 股公告 PDF，提取并保存原始/清洗文本；它不改变现有行情 UI，行情仍全部为教学 Mock。
+- 独立场外信息后端可抓取巨潮A股公告PDF、通过JuFlow核心采集已验证的公开文章，进行分来源清洗、代码/时间规范化、双层去重及SQLite存储。原始/清洗文本、来源追踪与基础多标签均可查询；现有行情UI及Mock模式保持不变。
 
 ## 本地启动
 
@@ -60,7 +60,13 @@ Linux/macOS 使用 `.venv/bin/python scripts/dev_frontend.py`。访问 http://12
 - `GET /api/v1/stocks/AAPL/quote` 返回模拟报价。
 - `GET /api/v1/stocks/AAPL/history?range=1D` 返回模拟历史 K 线，支持 `1D`、`5D`、`1M`、`1Y`。
 - `GET /openapi.json` 返回 OpenAPI 规范，`GET /docs` 打开 Swagger UI。
-- 场外公告抓取及查询接口说明见 [REST API 契约](docs/api-contract.md)，支持 `POST /api/intel/fetch` 与 `GET /api/intel`。首次抓取会访问巨潮资讯并下载最多 10 个公告 PDF；请控制使用频率。数据库默认为本地 `backend/data/a_share_intel.sqlite3`，可通过 `A_SHARE_INTEL_DB` 修改。公告数据未取得公开转载授权时不要公开发布。
+- 场外信息接口说明见 [REST API 契约](docs/api-contract.md)，支持 `POST /api/intel/fetch` 与 `GET /api/intel`。首次抓取会访问巨潮资讯并下载最多10个公告PDF；请控制使用频率。数据库默认为本地`backend/data/a_share_intel.sqlite3`，可通过`A_SHARE_INTEL_DB`修改。真实内容未获公开转载授权，不用于当前公开课程站点。
+
+本阶段后端验收见 [课程场外信息后端验收](COURSE_INTEL_BACKEND_ACCEPTANCE.md)。显式执行以下命令会启动本机临时服务、实际抓取10份茅台公告+1份其他股票公告+1篇公开文章，并把原始证据存入Git忽略目录；普通回归不要反复运行：
+
+```powershell
+python scripts/accept_intel_backend.py
+```
 
 ## 测试
 

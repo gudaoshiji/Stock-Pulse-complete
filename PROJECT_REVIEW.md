@@ -61,3 +61,11 @@ Codex 打开项目后优先运行本地服务与 Playwright，修复实际 UI/�
 基于`fb965b3`保留原有代码，实验单独位于`research/method_validation/`，报告为`METHOD_VALIDATION_REPORT.md`。`python -X utf8 research/method_validation/experiment.py`实际生成13条逐条来源/时间/清洗/分类证据、6组去重文本对和66组可读不同文档配对；新网络请求0、新采集记录0，保护输入哈希一致。6组去重包含真实重复、真实源内时点/增量段落、真实不同发行人及明确标注的受控变体，不作为6条独立新增样本，也不作为准确率。
 
 基础与分来源清洗对比保留坏PDF；发现旧PDF清洗器跨源删除社交限定语的真实失败；分离@用户名造成“可能”词频下降的告警可由删除日志解释。逐条复核来自AI助理文本/代码证据判读，没有人工金标准和P/R/F1。原始结果存本轮`private/`并被Git忽略。`python -m pytest backend/tests research/juflow/test_intel_pipeline.py -q`复跑25 passed（1个既有弃用警告），业务/前端/JuFlow原型未改、不集成、不部署、不合并main。
+
+## 2026-12-07：课程基础后端实现与真实HTTP验收
+
+基于`6c64256`及指导书收敛后端：复用巨潮与JuFlow MIT抓取核心、分来源保守清洗、代码和时间规范化、来源编号/内容哈希双层约束、raw/clean SQLite、证据多标签和REST查询。旧研究代码/数据与失败案例保留；前端未改、不合并main、不操作学校服务器。完整验收结论在`COURSE_INTEL_BACKEND_ACCEPTANCE.md`；CP1/CP2及本阶段后端通过，CP3前端和展示截图本轮未做。
+
+实际`python -X utf8 scripts/accept_intel_backend.py`通过本机Uvicorn HTTP对外请求：600519首次总10/新10/重0/失败0，立即再抓同ID集合总10/新0/重10/失败0（第二次正文缓存命中、仍请求实时列表）；代码前后缀/名称查10条，利润分配关键词命中4条，动态查询五粮液000858采1条，JuFlow有知有行公开文章采1篇。共6个巨潮JSON请求、11份PDF、2个JuFlow策略/正文请求，私有原件/哈希/HTTP响应在`research/course_acceptance/private/20261207T142911843999Z/`。独立进程重开验收库确认12条内容、双文本齐全、唯一约束存在；原研究输入哈希保持不变。
+
+实际`python -m pytest backend/tests research/juflow/test_intel_pipeline.py -q`为46 passed（1个既有弃用警告）；`python scripts/smoke.py` PASS；`npm --prefix frontend run check` PASS。没有把单测夹具、离线原响应回放或缓存称作新增实时资讯，也没有声称PDF表格全正确或标签影响已证实。真实数据不提交，JuFlow代码含MIT许可和本地改动说明；本次仅本机课程验收，不公开转载内容。

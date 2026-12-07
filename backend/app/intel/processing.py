@@ -1,0 +1,123 @@
+"""Small source-aware transformations validated by research/method_validation.
+
+Keep the older cleaner unchanged so prior experiments remain reproducible.
+"""
+import hashlib
+import html
+import json
+import re
+import unicodedata
+from datetime import datetime, timedelta, timezone
+from urllib.parse import parse_qs, urlsplit
+
+from bs4 import BeautifulSoup
+
+SHANGHAI = timezone(timedelta(hours=8))
+
+
+def normalize_code(value: str) -> str:
+    original = value.strip()
+    match = re.fullmatch(r'(?:(?:SH|SZ|BJ))?(\d{6})(?:\.(?:SH|SZ|BJ))?', original.upper())
+    return match[1] if match else original
+
+
+def quality_status(text: str) -> str:
+    if not text.strip():
+        return 'empty_text'
+    controls = sum(unicodedata.category(ch) == 'Cc' and ch not in '\n\r\t' for ch in text)
+    return 'low_quality' if controls / len(text) > .01 or text.count('\ufffd') / len(text) > .01 else 'extracted'
+
+
+def clean_content(raw: str, kind: str) -> tuple[str, list[dict]]:
+    actions = []
+    text = raw
+    if kind == 'html':
+        soup = BeautifulSoup(raw, 'html.parser')
+        for node in soup.select('script,style,noscript'):
+            actions.append({'action': 'remove_noncontent', 'tag': node.name})
+            node.decompose()
+        for anchor in soup.select('a[href]'):
+            path = urlsplit(anchor['href']).path
+            if (path.startswith('/blog/') or path == '/user/blog/atname') and anchor.get_text(strip=True).startswith('@'):
+                actions.append({'action': 'separate_social_mention', 'text': anchor.get_text(strip=True)})
+                anchor.replace_with(' ')
+        # Preserve inline amounts/units, create breaks only at block boundaries.
+        for br in soup.select('br'):
+            br.replace_with('\n')
+        for block in soup.select('p,div,li,tr,h1,h2,h3,h4,blockquote'):
+            block.append('\n')
+        text = soup.get_text()
+    text = html.unescape(text).replace('\ufeff', '').replace('\r\n', '\n').replace('\r', '\n')
+    lines = [re.sub(r'[ \t\u00a0\u3000]+', ' ', line).strip() for line in text.split('\n')]
+    lines = [line for line in lines if line]
+    if kind == 'pdf' and len(lines) > 1 and lines[0] == '1' and lines[1].startswith(('证券代码', '证券简称')):
+        actions.append({'action': 'remove_initial_page_marker', 'text': lines.pop(0)})
+    output = []
+    for line in lines:
+        # Only entire attribution/navigation lines, never disclaimers or risk paragraphs.
+        if re.fullmatch(r'[（(]文章来源[：:][^\n）)]{1,50}[）)]', line) or line in ('点击查看原文', '展开全文', '收起全文'):
+            actions.append({'action': 'remove_fixed_noise_line', 'text': line})
+        else:
+            output.append(line)
+    return '\n'.join(output), actions
+
+
+def normalize_time(raw, epoch_ms=False) -> tuple[str | None, str, str | None]:
+    if raw is None or raw == '':
+        return None, 'unknown', None
+    try:
+        if epoch_ms:
+            return datetime.fromtimestamp(int(raw) / 1000, timezone.utc).isoformat(), 'millisecond', 'UTC_epoch'
+        value = str(raw).strip()
+        if re.fullmatch(r'\d{4}-\d{2}-\d{2}', value):
+            datetime.strptime(value, '%Y-%m-%d')
+            return value, 'day', None
+        if not re.fullmatch(r'\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})?', value):
+            return None, 'unknown', None
+        stamp = datetime.fromisoformat(value.replace('Z', '+00:00'))
+        tz = 'source_offset'
+        if stamp.tzinfo is None:
+            stamp, tz = stamp.replace(tzinfo=SHANGHAI), 'Asia/Shanghai_assumed_for_CN_site'
+        clock = re.search(r'[ T](\d{2}:\d{2})(:\d{2})?', value)
+        precision = 'second' if clock[2] else 'minute'
+        return stamp.isoformat(), precision, tz
+    except (ValueError, TypeError, OverflowError, OSError):
+        return None, 'unknown', None
+
+
+def content_hash(stock_code: str, title: str, text: str) -> str:
+    # Body is part of identity; no fetched_at, no lossy number/punctuation normalization.
+    data = [normalize_code(stock_code), re.sub(r'\s+', ' ', title).strip(), re.sub(r'\s+', ' ', text).strip()]
+    return hashlib.sha256(json.dumps(data, ensure_ascii=False, separators=(',', ':')).encode()).hexdigest()
+
+
+def classify(title: str, text: str, stock_code='', company_name='', raw_html='') -> list[dict]:
+    """Reuse fb965b3's small mention rules; labels describe candidates, not impact."""
+    labels = []
+    if stock_code:
+        labels.append({'scope': 'stock', 'target': normalize_code(stock_code), 'status': 'source_declared',
+                       'basis': 'source_security_metadata', 'evidence': {'field': 'stock_code', 'text': stock_code}})
+    rules = {'market': {'CN_A': ['大盘', 'A股市场', '上证指数', '沪深300', '市场情绪', '市场5000']},
+             'industry': {'agriculture_livestock': ['猪价', '生猪', '养殖'],
+                          'artificial_intelligence': ['人工智能', 'MiniMax'], 'semiconductors': ['半导体', '芯片'],
+                          'liquor': ['白酒'], 'battery': ['动力电池', '锂电池']}}
+    for scope, targets in rules.items():
+        for target, words in targets.items():
+            for field, value in [('title', title), ('clean_content', text)]:
+                hit = next((word for word in words if word in value), None)
+                if hit:
+                    pos = value.index(hit)
+                    labels.append({'scope': scope, 'target': target, 'status': 'candidate_association',
+                                   'basis': 'dictionary_mention', 'evidence': {'field': field, 'start': pos, 'end': pos+len(hit), 'text': hit}})
+                    break
+    if raw_html:
+        soup = BeautifulSoup(raw_html, 'html.parser')
+        seen = set()
+        for link in soup.select('a[href]'):
+            url = urlsplit(link['href'])
+            name = parse_qs(url.query).get('stockName', [''])[0]
+            if url.hostname == 'www.tgb.cn' and url.path == '/new/stockbar/barRedirect' and name and name not in seen:
+                seen.add(name)
+                labels.append({'scope': 'stock', 'target': 'name:'+name, 'status': 'needs_entity_verification',
+                               'basis': 'source_link_unresolved', 'evidence': {'field': 'raw_content_anchor', 'text': name, 'url': link['href']}})
+    return labels

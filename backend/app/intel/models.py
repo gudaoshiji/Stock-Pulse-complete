@@ -1,4 +1,4 @@
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 
 
 @dataclass(frozen=True)
@@ -26,3 +26,26 @@ class Announcement:
 
     def to_dict(self) -> dict:
         return asdict(self)
+
+
+@dataclass
+class IntelContent:
+    source_item_id: str
+    stock_code: str
+    company_name: str
+    source: str
+    title: str
+    raw_content: str
+    clean_content: str
+    url: str
+    published_at: str | None
+    fetched_at: str
+    parse_status: str
+    published_raw: str = ''
+    time_precision: str = 'unknown'
+    time_zone: str | None = None
+    content_kind: str = 'pdf'
+    announcement_type: str = '其他公告'
+    labels: list[dict] = field(default_factory=list)
+    cleaning_actions: list[dict] = field(default_factory=list)
+    metadata_hash: str = ''

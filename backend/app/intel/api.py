@@ -1,38 +1,58 @@
 import os
+import asyncio
+import threading
 from pathlib import Path
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from .adapter import SourceError
+from .content_store import ContentStore
+from .juflow_adapter import JuFlowPageAdapter
+from .processing import normalize_code
 from .service import IntelService
-from .store import AnnouncementStore
 
 
-def build_store() -> AnnouncementStore:
+def build_store() -> ContentStore:
     path = Path(os.getenv("A_SHARE_INTEL_DB", str(Path(__file__).resolve().parents[2] / "data" / "a_share_intel.sqlite3")))
-    return AnnouncementStore(path)
+    return ContentStore(path)
 
 
 router = APIRouter(prefix="/api/intel", tags=["A-share public information"])
 service = IntelService(build_store())
+fetch_lock = threading.Lock()
 
 
 class FetchRequest(BaseModel):
-    query: str = Field(min_length=1, max_length=64)
+    query: str = Field(default='', max_length=64)
     limit: int = Field(default=10, ge=1, le=10)
+    source: Literal['cninfo', 'juflow'] = 'cninfo'
+    url: str = Field(default='', max_length=2048)
+    refresh: bool = False
 
 
 @router.post("/fetch")
 def fetch(request: FetchRequest):
+    if not fetch_lock.acquire(blocking=False):
+        raise HTTPException(409, '已有采集任务运行中，请稍后重试')
     try:
-        return service.fetch(request.query, request.limit)
+        if request.source == 'cninfo':
+            return service.fetch(request.query, request.limit, request.refresh)
+        item = asyncio.run(JuFlowPageAdapter(request.url).fetch_content())
+        inserted, doc_id = service.store.ingest(item)
+        return {'source': item.source, 'query': request.query, 'total': 1, 'new': int(inserted),
+                'duplicate': int(not inserted), 'failed': int(item.parse_status != 'extracted'),
+                'fetched': 1, 'inserted': int(inserted), 'skipped': int(not inserted),
+                'items': [{'document_id': doc_id, 'status': item.parse_status}]}
     except LookupError as exc:
         raise HTTPException(404, str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     except SourceError as exc:
         raise HTTPException(502, str(exc)) from exc
+    finally:
+        fetch_lock.release()
 
 
 @router.get("")
@@ -41,6 +61,12 @@ def query_announcements(
     source: str = Query("", max_length=32),
     limit: int = Query(20, ge=1, le=100),
     offset: int = Query(0, ge=0, le=100_000),
+    scope: Literal['', 'market', 'industry', 'stock'] = '',
+    target: str = Query('', max_length=64),
+    sort: Literal['time', 'time_asc'] = 'time',
 ):
-    rows, total = service.store.query(query=query.strip(), source=source.strip(), limit=limit, offset=offset)
+    if target and not scope:
+        raise HTTPException(422, 'target 需要同时提供 scope')
+    rows, total = service.store.query(query=query.strip(), source=source.strip(), limit=limit, offset=offset,
+                                    scope=scope, target=normalize_code(target), sort=sort)
     return {"total": total, "limit": limit, "offset": offset, "items": rows}

@@ -9,6 +9,7 @@ from urllib.request import Request, urlopen
 from typing import Protocol
 
 from .models import Security
+from .processing import normalize_code
 
 
 class SourceError(RuntimeError):
@@ -33,7 +34,7 @@ class CNINFOAdapter:
     announcements_url = "https://www.cninfo.com.cn/new/hisAnnouncement/query"
     pdf_base = "https://static.cninfo.com.cn/"
     timeout = 20
-    _minimum_interval = 0.35
+    _minimum_interval = 1.0
     _lock = threading.Lock()
     _last_request = 0.0
     _headers = {
@@ -60,14 +61,17 @@ class CNINFOAdapter:
             with urlopen(req, timeout=cls.timeout) as response:
                 if response.status != 200:
                     raise SourceError(f"CNINFO 返回 HTTP {response.status}")
-                return response.read(4 * 1024 * 1024 + 1)
+                body = response.read(4 * 1024 * 1024 + 1)
+                if len(body) > 4 * 1024 * 1024:
+                    raise SourceError('CNINFO 响应超过大小限制')
+                return body
         except HTTPError as exc:
             raise SourceError(f"CNINFO 返回 HTTP {exc.code}") from exc
         except (URLError, TimeoutError, OSError) as exc:
             raise SourceError(f"CNINFO 网络请求失败：{type(exc).__name__}") from exc
 
     def resolve_security(self, query: str) -> Security:
-        query = query.strip()
+        query = normalize_code(query)
         if not query or len(query) > 64 or not re.fullmatch(r"[\w\u4e00-\u9fff.\- ]+", query, re.UNICODE):
             raise ValueError("请输入有效的股票代码或公司名称")
         try:
@@ -84,11 +88,18 @@ class CNINFOAdapter:
             candidates = exact or candidates
         if not candidates:
             raise LookupError("未找到匹配的 A 股证券")
+        if len(candidates) > 1:
+            raise ValueError('存在多个匹配证券，请输入完整公司简称或六位股票代码')
         row = candidates[0]
         code, org_id = str(row.get("code", "")), str(row.get("orgId", ""))
         if not org_id or not re.fullmatch(r"[A-Za-z0-9]+", org_id):
             raise SourceError("证券检索结果缺少有效组织标识")
-        column = "sse" if code.startswith(("60", "68", "90")) else "szse"
+        if code.startswith(('60', '68')):
+            column = 'sse'
+        elif code.startswith(('00', '30')):
+            column = 'szse'
+        else:
+            raise ValueError('当前仅验证沪深 A 股，暂不支持该证券市场')
         return Security(stock_code=code, company_name=str(row.get("zwjc") or query), org_id=org_id, column=column)
 
     def list_announcements(self, security: Security, limit: int = 10) -> list[dict]:
@@ -101,7 +112,7 @@ class CNINFOAdapter:
             "column": security.column,
             "category": "",
             "seDate": "",
-            "isHLtitle": "true",
+            "isHLtitle": "false",
             "sortName": "time",
             "sortType": "desc",
         }
@@ -110,6 +121,8 @@ class CNINFOAdapter:
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
             raise SourceError("CNINFO 公告响应格式无效") from exc
         records = payload.get("announcements") if isinstance(payload, dict) else None
+        if records is None and isinstance(payload, dict) and payload.get('totalAnnouncement') == 0:
+            return []
         if not isinstance(records, list):
             raise SourceError("CNINFO 公告响应缺少 announcements 列表")
         return records

@@ -1,11 +1,15 @@
 from datetime import datetime, timezone
 from io import BytesIO
+import hashlib
+import json
 
 from pypdf import PdfReader
 
 from .adapter import CNINFOAdapter, SourceAdapter
-from .cleaner import classify_announcement, clean_pdf_text
-from .models import Announcement
+from .cleaner import classify_announcement
+from .models import IntelContent
+from .processing import clean_content, classify, normalize_code, normalize_time, quality_status
+from .content_store import ContentStore
 from .store import AnnouncementStore
 
 
@@ -15,41 +19,50 @@ def utc_now() -> str:
 
 class IntelService:
     def __init__(self, store: AnnouncementStore, adapter: SourceAdapter | None = None):
-        self.store = store
+        self.store = store if isinstance(store, ContentStore) else ContentStore(store.path)
         self.adapter = adapter or CNINFOAdapter()
 
     @staticmethod
     def extract_pdf_text(data: bytes) -> tuple[str, str]:
         try:
             reader = PdfReader(BytesIO(data), strict=False)
+            if len(reader.pages) > 300:
+                return '', 'resource_limit:pdf_pages'
             text = "\n".join(page.extract_text() or "" for page in reader.pages)
             text = text.strip()
             if not text:
                 return "", "empty_text"
-            return text, "extracted"
+            return text, quality_status(text)
         except Exception as exc:
             # Persist a bounded status, not exception contents that may include external data.
             return "", f"parse_error:{type(exc).__name__}"
 
-    def fetch(self, query: str, limit: int = 10) -> dict:
-        security = self.adapter.resolve_security(query)
+    def fetch(self, query: str, limit: int = 10, refresh: bool = False) -> dict:
+        security = self.adapter.resolve_security(normalize_code(query))
         metadata = self.adapter.list_announcements(security, limit=limit)
         result = {"query": query, "stock_code": security.stock_code, "company_name": security.company_name,
                   "source": self.adapter.source, "total": len(metadata), "new": 0, "duplicate": 0, "failed": 0,
                   "items": []}
         for record in metadata:
+            if not isinstance(record, dict):
+                result['failed'] += 1
+                result['items'].append({'status': 'invalid_metadata'})
+                continue
             announcement_id = str(record.get("announcementId") or "").strip()
-            title = str(record.get("announcementTitle") or "").strip()
+            title = clean_content(str(record.get("announcementTitle") or ''), 'html')[0]
             relative = str(record.get("adjunctUrl") or "").strip()
-            if not announcement_id or not title or not relative:
+            if not announcement_id or not title or not relative or (record.get('secCode') and record['secCode'] != security.stock_code):
                 result["failed"] += 1
                 result["items"].append({"announcement_id": announcement_id, "status": "invalid_metadata"})
                 continue
             existing = self.store.get(self.adapter.source, announcement_id)
-            retry_failed = existing is not None and existing["parse_status"] != "extracted"
-            if existing is not None and not retry_failed:
+            stable_meta = {key: record.get(key) for key in ('announcementId', 'announcementTitle', 'announcementTime', 'adjunctUrl', 'adjunctSize', 'adjunctType', 'secCode')}
+            meta_hash = hashlib.sha256(json.dumps(stable_meta, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+            if existing and not refresh and existing['metadata_hash'] == meta_hash and existing['parse_status'] in ('extracted', 'low_quality', 'empty_text'):
                 result["duplicate"] += 1
-                result["items"].append({"announcement_id": announcement_id, "status": "duplicate"})
+                if existing['parse_status'] != 'extracted':
+                    result['failed'] += 1
+                result["items"].append({"announcement_id": announcement_id, "status": "duplicate", 'parse_status': existing['parse_status'], 'cache_hit': True})
                 continue
             parse_status = "download_error"
             raw_text = ""
@@ -58,29 +71,33 @@ class IntelService:
                 raw_text, parse_status = self.extract_pdf_text(pdf_bytes)
             except Exception as exc:
                 parse_status = f"download_error:{type(exc).__name__}"
-            clean_text = clean_pdf_text(raw_text) if raw_text else ""
-            item = Announcement(
-                announcement_id=announcement_id,
+            clean_text, actions = clean_content(raw_text, 'pdf') if parse_status == 'extracted' else ('', [])
+            published_raw = str(record['announcementTime']) if record.get('announcementTime') is not None else ''
+            published_at, precision, zone = normalize_time(record.get('announcementTime'), epoch_ms=True)
+            item = IntelContent(
+                source_item_id=announcement_id,
                 stock_code=security.stock_code,
                 company_name=security.company_name,
                 source=self.adapter.source,
                 title=title,
                 announcement_type=classify_announcement(title),
-                raw_text=raw_text,
-                clean_text=clean_text,
-                source_url=self.adapter.article_url(relative),
-                published_at=self.adapter.published_at(record.get("announcementTime")),
+                raw_content=raw_text,
+                clean_content=clean_text,
+                url=self.adapter.article_url(relative),
+                published_at=published_at,
+                published_raw=published_raw, time_precision=precision, time_zone=zone,
                 fetched_at=utc_now(),
                 parse_status=parse_status,
+                cleaning_actions=actions, metadata_hash=meta_hash,
+                labels=classify(title, clean_text, security.stock_code, security.company_name),
             )
-            if retry_failed:
-                self.store.update_retry(item)
-                result["duplicate"] += 1
-            elif self.store.insert(item):
+            inserted, doc_id = self.store.ingest(item)
+            if inserted:
                 result["new"] += 1
             else:
                 result["duplicate"] += 1
             if parse_status != "extracted":
                 result["failed"] += 1
-            result["items"].append({"announcement_id": announcement_id, "status": parse_status})
+            result["items"].append({"announcement_id": announcement_id, 'document_id': doc_id, "status": parse_status, 'cache_hit': False})
+        result.update(fetched=result['total'], inserted=result['new'], skipped=result['duplicate'])
         return result

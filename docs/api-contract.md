@@ -13,11 +13,48 @@ History.points: time, open, high, low, close, volume。1D 为最后一日5分钟
 
 错误：400 非法代码格式，404 未支持代码，422 参数校验失败。FastAPI 的 detail 字段为错误提示或参数错误列表。搜索无匹配返回 200 + 空数组。
 
-## A 股场外公告 API（独立于行情 API）
+## 课程场外信息 API（独立于 Mock 行情）
 
-| 方法及路径 | 参数 | 返回 |
-|---|---|---|
-| POST `/api/intel/fetch` | JSON `{ "query": "600519", "limit": 1..10 }`；query 可为 A 股代码或公司名称 | 股票映射、`total`（候选公告数）、`new`、`duplicate`、`failed`，以及逐条处理状态 |
-| GET `/api/intel` | `query` 可选（代码/名称/标题/正文）、`source` 可选、`limit` 1..100、`offset` | `total`、分页信息及公告记录，含 raw/clean 文本和 `parse_status` |
+`POST /api/intel/fetch` 的默认来源是巨潮：
 
-抓取源为巨潮资讯。列表最多 10 条，PDF 每份最大 20 MiB，网络请求设置超时并按至少 350ms 间隔节流。成功状态 `extracted`；空白扫描件为 `empty_text`；下载或解析失败保留 `parse_status`，不生成假正文。数据库位置由 `A_SHARE_INTEL_DB` 环境变量指定，默认 `backend/data/a_share_intel.sqlite3`。服务不自动定时抓取；公开展示须另行核查数据授权。
+```json
+{"query":"SH600519","source":"cninfo","limit":10,"refresh":false}
+```
+
+支持六位代码、`SH600519`、`600519.SH`、公司简称；本地规范化代码后由巨潮实时解析证券，不受 Mock 行情目录限制。名称多匹配时 422，请输入完整简称或代码。目前仅验证沪深A股。`limit` 1..10，单次只查一页，不自动翻页。
+
+JuFlow 复用的公开文章采集（每次一篇）：
+
+```json
+{"source":"juflow","url":"https://youzhiyouxing.cn/n/materials/2153"}
+```
+
+仅允许 HTTPS `youzhiyouxing.cn/n/materials/<id>`、`www.tgb.cn/a/<id>` 的无查询参数/片段链接；先获取 robots，再请求文章，拒绝未确认策略、跳转/登录/挑战页、无正文或未命中唯一文章。不遍历订阅、评论、图片，不使用 Cookie/RSSHub。此分支只限本地课程使用，公开展示、长期采集和转载权限未确认。
+
+采集响应：`total`、`new`、`duplicate`、`failed`、`items[]`；兼容指导书字段 `fetched=total`、`inserted=new`、`skipped=duplicate`。巨潮还返回 `stock_code`、`company_name`。`failed` 是正文获取/解析未成功数，可能与新增元数据记录重叠，不能将四个数相加。采集起点网络失败返回502，不把它当成功零条；证券无匹配404，输入/多匹配422，同进程已有抓取409。
+
+正文成功状态 `extracted`，无文字 `empty_text`、异常字形/控制字符 `low_quality`、下载/解析错误 `download_error:*`/`parse_error:*`；失败记录保留原始结果和明确状态，`clean_content` 为空，不造正文。
+
+`GET /api/intel` 参数：
+
+| 参数 | 取值/含义 |
+|---|---|
+| `query` | 代码（含前后缀）、公司名、标题或清洗正文关键词；最多64字符，字面匹配 |
+| `source` | 空/`all`、`cninfo`、`juflow`，或实际来源名“巨潮资讯网”“有知有行”“淘股吧” |
+| `limit` / `offset` | 1..100 / 0..100000 |
+| `sort` | `time`最新优先（默认）或`time_asc`；未知日期放后 |
+| `scope` / `target` | 基础多标签`market`/`industry`/`stock`；`target`须与`scope`同用；证券target也规范前后缀 |
+
+返回 `total,limit,offset,items[]`。每项包含：`id`、`source_item_id`、`stock_code`、`company_name`、`source`、`title`、`raw_content`、`clean_content`、`url`、`published_at`、`published_raw`、`time_precision`、`time_zone`、`fetched_at`、`parse_status`、`content_kind`、`content_hash`、`labels[]`、`cleaning_actions[]`、`provenance[]`。兼容旧字段 `announcement_id`、`raw_text`、`clean_text`、`source_url`。
+
+时间是ISO8601或仅日期字符串。未知时间为null，精度`unknown`；只给日期时为`day`，不补午夜；巨潮保留原始epoch字符串，规范结果为UTC，精度`millisecond`。无时区的中国站点年月日时分按Asia/Shanghai假设并在`time_zone`明确记录。不会采用JuFlow抓取时刻作为源发布时间。
+
+标签含`scope,target,status,basis,evidence`。来源代码为`source_declared`，词典为`candidate_association`，原站公司名链接为`needs_entity_verification`；均不是市场影响或真假确认。不把“A股股份”自动标为大盘，不把社交@用户名当证券。社交来源没有证实代码时`stock_code`为空，只留名称候选；不把用户输入强行赋给文章。
+
+存储默认 `backend/data/a_share_intel.sqlite3`，可用`A_SHARE_INTEL_DB`修改。`intel_documents.content_hash UNIQUE`以规范证券代码+标题+正文生成SHA-256；`intel_source_items`以来源+编号唯一指向当前版本；`intel_observations`保存原始来源/文字/链接和版本出处。同编号新增事实会保留新内容及旧版本，不做语义合并。
+
+巨潮默认用稳定元数据指纹（标题、时间、附件路径/大小等）复用已成功提取正文；第二次仍真实请求证券映射与公告列表。`refresh=true`可强制重新下载核对附件；若源端悄悄替换正文而元数据完全不变，默认缓存不能发现，需强制核对。重复内容不会计为新增，正文变化会保留版本。
+
+网络保护：巨潮请求间隔至少1秒，超时20秒，JSON限4MiB、PDF限20MiB/300页；JuFlow单页限2MiB，串行请求间隔2秒，无自动重试。代理由标准环境变量`HTTP_PROXY`/`HTTPS_PROXY`提供，不硬编码服务器或密钥。精确重复保存所有来源；尚未做复杂语义去重或自动事实核实。
+
+前端后续必须用纯文本节点展示`clean_content`；`raw_content`可能是外部HTML，只能作文本对照或经审查净化，不应直接innerHTML插入。
