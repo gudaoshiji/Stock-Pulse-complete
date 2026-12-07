@@ -55,3 +55,9 @@ Codex 打开项目后优先运行本地服务与 Playwright，修复实际 UI/�
 实际执行 `python -X utf8 research/juflow/intel_pipeline.py`：在新建私有临时库首次写入 13 条，第二次新增 0，现有研究库可独立重新打开。默认质量过滤后市场/行业/个股相关文档为 1/2/9；标签仅为来源/词典/链接关联，不证明影响或真伪。来源页面股票链接还出现普通称谓误匹配，保持未解析名称和待核实状态。不同公司回购不能判同事件，最终关系 0 条；语义模型未运行。
 
 `python -m pytest backend/tests research/juflow/test_intel_pipeline.py -q` 实测 **25 passed**（既有后端18项+研究规则7项，1个既有弃用警告）；`python scripts/smoke.py` **PASS**。单测夹具是规则验证，不计入真实研究样本。私有结果、原文、媒体 URL 和 SQLite 均在既有忽略目录，不公开提交。
+
+## 2026-12-07：13条样本的独立方法验证
+
+基于`fb965b3`保留原有代码，实验单独位于`research/method_validation/`，报告为`METHOD_VALIDATION_REPORT.md`。`python -X utf8 research/method_validation/experiment.py`实际生成13条逐条来源/时间/清洗/分类证据、6组去重文本对和66组可读不同文档配对；新网络请求0、新采集记录0，保护输入哈希一致。6组去重包含真实重复、真实源内时点/增量段落、真实不同发行人及明确标注的受控变体，不作为6条独立新增样本，也不作为准确率。
+
+基础与分来源清洗对比保留坏PDF；发现旧PDF清洗器跨源删除社交限定语的真实失败；分离@用户名造成“可能”词频下降的告警可由删除日志解释。逐条复核来自AI助理文本/代码证据判读，没有人工金标准和P/R/F1。原始结果存本轮`private/`并被Git忽略。`python -m pytest backend/tests research/juflow/test_intel_pipeline.py -q`复跑25 passed（1个既有弃用警告），业务/前端/JuFlow原型未改、不集成、不部署、不合并main。
