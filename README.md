@@ -1,105 +1,107 @@
 # Pulse · 股市脉搏
 
-Pulse 是一款面向 Vibe Coding 课程的中文股票行情查询与可视化 Web 项目。V1.0 采用前后端分离结构，前端以原生 JavaScript、CSS 和 SVG 实现 Apple 风格品牌首页及暗色行情区，后端使用 FastAPI 提供 REST API。
+Pulse 是前后端分离的中文股票行情与场外信息课程项目：FastAPI + 原生 JavaScript/CSS/SVG，无前端构建步骤。
 
-课程最终交付使用稳定版 `v1.0.0`。所有行情均为后端生成的固定样本教学 Mock 数据，不是实时行情或真实历史行情，不构成投资建议。
+- **main / v1.0.0**：第一次课程交付，行情全部为可复现教学 Mock。
+- **feature/a-share-intel**：本次“A股场外信息源接入与清洗”作业；保留原行情，新增真实公告采集、SQLite、基础候选标签与清洗对照。审查基线 `4633153`；建议版本 `v1.1.0-rc.1`，尚未创建该标签。
+- [既有在线演示](http://bupt.ibyteai.com:22988/) 是项目所有者提供的 **V1 Mock** 地址，本分支没有部署到该站点，不应在该站点公开未获授权的正文。
 
-## 在线访问
+行情始终是 Mock；场外信息来自实际巨潮公告或已验证的公开文章接口，两者在页面分区标识。候选标签仅说明文本关联，不代表市场影响或投资建议。
 
-[打开线上课程演示](http://bupt.ibyteai.com:22988/)
+## 本地启动（本分支推荐入口）
 
-## 功能
+需要 Python 3.10+。不需要 Node、Docker、数据库服务或真实行情 API Key。在仓库根目录创建全新虚拟环境；不要复用别人的虚拟环境目录。
 
-- 支持美股、港股、A 股和指数示例代码，并可按代码、中文名称或拼音搜索。
-- 展示报价、涨跌幅、关键指标及模拟数据时间。
-- 提供面积走势、K 线和成交量图，支持 1D、5D、1M、1Y 周期，以及悬停读数、缩放、拖动和重置。
-- 支持搜索建议、快捷查询、热门行情卡片、浅色/深色品牌主题及涨跌配色切换。
-- 提供加载、无匹配、非法输入、网络失败和重试提示。
-- 独立场外信息后端可抓取巨潮A股公告PDF、通过JuFlow核心采集已验证的公开文章，进行分来源清洗、代码/时间规范化、双层去重及SQLite存储。原始/清洗文本、来源追踪与基础多标签均可查询；现有行情UI及Mock模式保持不变。
-
-## 本地启动
-
-需要 Python 3.10 或以上版本。运行网页不需要 Node.js，也无需安装前端构建依赖。
-
-### Windows PowerShell
-
-在项目根目录执行：
+Windows PowerShell：
 
 ```powershell
 py -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r backend/requirements.txt
+$env:A_SHARE_INTEL_DB = Join-Path (Get-Location) '.run/data/stock_intel.sqlite3'
 .\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
 ```
 
-访问 http://127.0.0.1:8000 ，按 Ctrl+C 停止服务。
-
-### Linux/macOS
+Linux/macOS：
 
 ```bash
 python3 -m venv .venv
 .venv/bin/python -m pip install -r backend/requirements.txt
+export A_SHARE_INTEL_DB="$PWD/.run/data/stock_intel.sqlite3"
 bash scripts/start.sh
 ```
 
-访问 http://127.0.0.1:8000 。默认仅监听本机回环地址。
+若从Windows导出压缩包到Linux，请保持脚本LF换行：本轮`git -c core.autocrlf=false archive --format=tar --output=release.tar 4633153`验证可用；默认Windows归档配置曾将脚本导出为CRLF，导致Bash退出。也可以直接运行`.venv/bin/python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000`。源码脚本本身是LF，本轮未改启动代码。
 
-## 独立前后端开发
+打开 [http://127.0.0.1:8000/](http://127.0.0.1:8000/)；FastAPI 同时提供前端静态文件及 REST API，数据与前端源码仍分离。默认监听回环地址，Ctrl+C停止。首次启动自动创建父目录和4张场外信息表，无需导入真实样本或手工建表。空库能正常打开首页、行情和信息查询。
 
-先按上述方式启动 FastAPI，再开另一个终端运行前端开发服务：
+`A_SHARE_INTEL_DB`不设时默认`backend/data/a_share_intel.sqlite3`；推荐使用上述`.run/`路径，将数据库、日志及可能的SQLite附属文件一起留在Git忽略目录。`.env.example`仅是变量说明，程序**不会自动读取`.env`**，须使用当前终端环境变量或经审查的服务配置。
 
-```powershell
-.\.venv\Scripts\python.exe scripts/dev_frontend.py
-```
+**暂不要使用5173开发代理完成场外信息采集**：现有`scripts/dev_frontend.py`只实现GET，POST获取返回501；15秒代理超时也不适合长PDF批次。本轮仅文档审查，未修改该脚本。股票Mock查询及GET代理可用，完整课程验收统一从8000同源入口进行。
 
-Linux/macOS 使用 `.venv/bin/python scripts/dev_frontend.py`。访问 http://127.0.0.1:5173 。前端静态服务将 `/api/` 请求转发到默认 `http://127.0.0.1:8000` 后端，可用 `FRONTEND_PORT` 和 `BACKEND_URL` 环境变量修改。
+## 功能与从空库复现 CP1–CP3
 
-## API
+1. 首页查询Mock行情，支持示例股票/指数、周期、K线、缩放/拖动、深浅色及涨跌颜色切换。
+2. 点击“场外信息”，输入`600519`（也支持`SH600519`、`600519.SH`或完整公司简称），点击“获取最新公告”。每次最多10条，真实下载/解析PDF，可能需数十秒；不要反复连点。
+3. 查看获取/新增/重复/失败数。再点一次，若源端同批数据未变，应新增0、重复10；新公告或修订应单独核对，不能强行要求忽略新增事实。
+4. 选中一条，查看标题、来源、发布时间、原文链接与原始/清洗文本对照；时间缺失/低质量正文有明确状态，不造正文。原始HTML只作纯文本展示。
+5. “查询”按代码、公司名、标题/正文关键词检索本地库；“刷新列表”不重新下载外部正文。可以筛选来源、候选对象和时间顺序，或按“五粮液”等其他沪深A股完整简称动态获取。
 
-- `GET /api/v1/health` 返回服务状态及数据模式。
-- `GET /api/v1/stocks/search?q=苹果` 搜索内置示例标的。
-- `GET /api/v1/stocks/AAPL/quote` 返回模拟报价。
-- `GET /api/v1/stocks/AAPL/history?range=1D` 返回模拟历史 K 线，支持 `1D`、`5D`、`1M`、`1Y`。
-- `GET /openapi.json` 返回 OpenAPI 规范，`GET /docs` 打开 Swagger UI。
-- 场外信息接口说明见 [REST API 契约](docs/api-contract.md)，支持 `POST /api/intel/fetch` 与 `GET /api/intel`。首次抓取会访问巨潮资讯并下载最多10个公告PDF；请控制使用频率。数据库默认为本地`backend/data/a_share_intel.sqlite3`，可通过`A_SHARE_INTEL_DB`修改。真实内容未获公开转载授权，不用于当前公开课程站点。
+这些操作需要本地网络能够访问巨潮域名；无网络时仍可查询自己的已入库内容和使用Mock行情，不能把外部采集失败当作成功空数据。接口详情：[docs/api-contract.md](docs/api-contract.md)。
 
-后端验收见 [课程场外信息后端验收](COURSE_INTEL_BACKEND_ACCEPTANCE.md)，本地网页闭环见 [CP3前端验收](COURSE_INTEL_CP3_ACCEPTANCE.md)。页面导航“场外信息”支持代码/公司名/关键词查询、主动获取巨潮公告、最近获取统计、来源/候选对象/时间筛选、原始/清洗纯文本对照。关键词搜索已入库内容，“获取最新公告”只接收股票代码或完整公司简称，“刷新列表”不重新下载外部原文。
-
-显式执行以下命令会启动本机临时服务、实际抓取10份茅台公告+1份其他股票公告+1篇公开文章，并把原始证据存入Git忽略目录；普通回归不要反复运行：
+最小API复现（另开PowerShell，服务保持运行）：
 
 ```powershell
-python scripts/accept_intel_backend.py
+$first = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/intel/fetch -ContentType 'application/json; charset=utf-8' -Body '{"query":"600519","limit":10}'
+$first | Select-Object total,new,duplicate,failed
+$second = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/intel/fetch -ContentType 'application/json; charset=utf-8' -Body '{"query":"600519","limit":10}'
+$second | Select-Object total,new,duplicate,failed
+$result = Invoke-RestMethod 'http://127.0.0.1:8000/api/intel?query=600519'
+$result.total
+$result.items[0] | Select-Object stock_code,title,source,published_at,published_raw,time_precision
+$result.items | Select-Object title,published_at,url,raw_content | Format-List
 ```
 
-真实浏览器CP3脚本 `python tests/intel_e2e.py` 需要已安装Playwright Chromium及本地私有真实存档（用于HTML/低质量展示），从页面实时抓取600519和000858各10条。截图/响应保存在`.run/cp3/`，不提交源站内容。普通开发可直接按上述本地启动方式打开原网页，不需要运行验收采集脚本。没有私有存档时脚本明确失败，不生成替代资讯。
+最后一行会在你自己的终端显示10条记录及原始正文，仅限本地验收，不要将输出公开。指导书的`python adapter.py 600519`是示例入口，本项目使用上述既有REST入口，没有同名根目录脚本。
 
-## 测试
+`raw_content`、`clean_content`和原文链接在`$result.items[0]`中，可在本地核对；不要把完整JSON、PDF或正文输出加入公开仓库。原始/清洗文本、来源编号及内容哈希保存在SQLite；同编号新增正文保留版本，不做复杂语义合并。
+
+## 测试与已有证据
+
+在所创建的虚拟环境内安装开发依赖，Windows将`python`替换为`.\.venv\Scripts\python.exe`，Linux/macOS用`.venv/bin/python`：
 
 ```bash
 python -m pip install -r backend/requirements-dev.txt
-python -m pytest backend/tests -q
+python -m pip check
+python -m pytest backend/tests research/juflow/test_intel_pipeline.py -q
 python scripts/smoke.py
 ```
 
-若已安装 Node.js，可运行 `npm --prefix frontend run check` 检查前端 JavaScript 语法。Playwright 浏览器测试需先安装 Chromium，再启动本地服务并运行：
+上述46项测试和smoke不需要私有历史样本。Windows新环境实测均通过；本地WSL挂载盘环境46项通过，但smoke约6秒的就绪窗口不足而失败，另用60秒窗口运行原启动脚本于13.8秒就绪并通过实际HTTP检查。不要将smoke失败记为通过，或将其与源端采集超时混淆。若已装Node，可运行`npm --prefix frontend run check`，不是网页启动必需条件。原行情浏览器回归需要Chromium，先启动本地服务：
 
 ```bash
 python -m playwright install chromium
 python tests/e2e.py http://127.0.0.1:8000
 ```
 
-## 项目结构
+公开仓库不含受限正文、截图、PDF、数据库或研究快照，因此以下脚本不是新clone的一键复现入口：
+
+- `scripts/accept_intel_backend.py`：含旧私有样本哈希保护检查；需要原研究数据。
+- `tests/intel_e2e.py`：需要真实历史HTML/坏PDF存档作异常状态测试。
+- `tests/intel_ui_states.py`：需要上次真实CP3测试库。
+- `research/*`离线实验：依赖私有样本；缺失时明确失败，不生成替代数据。
+
+新clone请按上节手动从空库跑真实CP1–CP3。不要为通过脚本而下载未经许可的数据包或编造存档。历史实际结果见[后端验收](COURSE_INTEL_BACKEND_ACCEPTANCE.md)、[CP3验收](COURSE_INTEL_CP3_ACCEPTANCE.md)；本轮复现及遗留问题见[发布前审查](RELEASE_READINESS_REVIEW.md)。
+
+## 结构、授权与版本
 
 ```text
-backend/    FastAPI 应用、Pydantic 模型及 API 测试
-frontend/   HTML 页面、JavaScript 模块和 CSS
-scripts/    本地启动、开发代理、smoke 与进程管理脚本
-tests/      Playwright 浏览器端到端测试
-docs/       API 契约、架构、课程要求及部署说明
+backend/    FastAPI、巨潮/JuFlow采集、分来源清洗、SQLite和测试
+frontend/   原生ES模块、样式和SVG图表（不需要构建）
+scripts/    本地启动、smoke和显式联网验收工具
+research/   历史研究代码/报告；private子目录不发布
+docs/       API、架构、启动/部署与回滚说明
 ```
 
-## 版本与数据说明
+JuFlow MIT源码、固定版本和本地改动说明保存在`backend/app/intel/vendor/juflow/`，源码许可不等于网站内容转载许可。真实场外数据只做本地课程研究；**当前没有公开正文授权或API认证**，不要把本分支和真实库直接放到公网。学校服务器预检、离线依赖、个人访问及回滚方案见[docs/deployment.md](docs/deployment.md)，文档中的方案本轮未在学校服务器执行。
 
-- `main` 和 Git 标签 `v1.0.0` 对应课程最终交付稳定版。
-- `feature/real-data` 保留独立开发成果，没有合并至 `main`。
-- Alpha Vantage 教育授权申请未获批准，公开展示授权尚未取得，因此此稳定版本不包含真实行情功能。不要在公开站点配置未获许可的真实行情源。
-- 在线地址由项目所有者提供。本地验收不访问或修改学校服务器。
+`feature/real-data`仍独立，Alpha Vantage真实行情授权问题不属于本次作业，不合并该分支。`v1.0.0`和main保留；既有研究成果不删除。建议仅将本分支作为候选代码归档；公开数据服务需另行解决授权和访问控制。

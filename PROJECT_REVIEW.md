@@ -1,5 +1,7 @@
 # 项目自审记录（本地生成版）
 
+当前状态请先读末尾2026-12-07“最终发布前审查”及`RELEASE_READINESS_REVIEW.md`。本文件前部是早期环境的历史记录，其中浏览器未验证、无数据库等表述不代表当前分支状态。
+
 ## 已实现
 
 | 项目 | 实现位置 |
@@ -79,3 +81,15 @@ Codex 打开项目后优先运行本地服务与 Playwright，修复实际 UI/�
 本地`tests/intel_ui_states.py`复制真实库只做GET和故意中断POST，不新增外部采集；22条分页、行业/空大盘筛选、错误恢复、信息故障不影响NVDA行情、320至1920响应式、390热门导航均通过。视觉基线固定`6394103`的静态文件，真实数据仍走本地后端；一次hero截图7像素微差被明确记录，测试改为解码逐像素及0.01%容差，而非伪称每次PNG哈希相同。详细最终结果在`ui-followup/followup_results.json`。
 
 `python -m pytest backend/tests research/juflow/test_intel_pipeline.py -q`实测46 passed（1个既有弃用警告），`npm --prefix frontend run check`4模块通过。完整修改清单与验收证据见`COURSE_INTEL_CP3_ACCEPTANCE.md`。未部署、未合并main、未提交真实正文/截图，不声称授权通过或所有移动浏览器已验证。
+
+## 2026-12-07：最终发布前审查（基线4633153）
+
+本轮只完善文档，不修改backend/frontend/scripts/tests等业务文件，不连接学校、不合并main、不推送、不建标签。结论及完整54文件main差异清单在`RELEASE_READINESS_REVIEW.md`；建议候选版本`v1.1.0-rc.1`，本地CP1–CP3通过，公开正文服务暂不可发布。README、API、架构及部署预案已同步，历史研究和坏PDF样本保留。
+
+实际从`git archive 4633153`导出独立源码，在新Windows Python3.13.13 32位venv安装`backend/requirements-dev.txt`，`pip check`通过；`python -m pytest backend/tests research/juflow/test_intel_pipeline.py -q`为46 passed、1个既有弃用警告；`python scripts/smoke.py`及原行情`tests/e2e.py`通过。没有复制原venv/真实库/旧样本，Chromium复用本机已安装缓存。新库启动total0，浏览器真实获取600519总10/新10/失败0，再次总10/新0/重10/失败0，raw/clean可对照，pageerror0；名称查10、利润分配查4，停止后数据库仍10条。
+
+本机WSL Ubuntu22.04 x86_64 Python3.10.12另建venv，`pip install --only-binary=:all: --timeout 15 --retries 0 -r backend/requirements-dev.txt`、`pip check`及同样46测试通过。原smoke约6秒就绪窗口失败，不记通过。Windows默认归档将Shell脚本变CRLF造成一次启动退出2，但Git原件LF；用`git -c core.autocrlf=false archive`重导并核验LF后，原`bash scripts/start.sh`约13.8秒就绪，60秒窗口内健康、首页、场外模块、Mock报价/历史、空库查询通过。一次临时独立检查因测试工具中文编码断言失败，已纠正工具并重验，未归因于项目源码。未做Linux浏览器/真实采集或学校测试。
+
+实测5173 GET健康200、POST采集501，直连8000同一无效空query为422且无外部采集；文档已明确完整入口用8000，代理代码未修。历史专项验收工具需要未公开存档，新clone应执行README空库实时CP流程；不能为让脚本通过而提交受限正文。`npm --prefix frontend run check`本轮4模块通过。
+
+基线71追踪文件无私有路径/PDF/数据库/venv/env；所有本地refs的115个唯一可达blob做路径及常见密钥规则扫描，无匹配，不代表穷尽或远端审计。历史后端19、CP3 26及本轮14个原响应记录的SHA256与存档匹配。审查日志、依赖解析、真实原件、SQLite和截图均在忽略目录`.run/release-review/20261207T151209932263Z/`。API无认证、正文授权未确认、学校出口/路径/离线依赖/常驻未知，部署和回滚只形成预案，没有执行。
