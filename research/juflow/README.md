@@ -1,6 +1,6 @@
 # JuFlow 多源研究工具
 
-此目录只用于研究，不接入 Stock Pulse REST API，不改变后端或前端。研究结论见根目录 `JUFLOW_MULTI_SOURCE_STUDY.md`。
+此目录只用于研究，不接入 Stock Pulse REST API，不改变后端或前端。JuFlow 多源事实和限制见根目录 `JUFLOW_MULTI_SOURCE_STUDY.md`；早期金融线索管线见 `JUFLOW_LEAD_PIPELINE_PLAN.md`。
 
 ## 本地文件
 
@@ -11,6 +11,8 @@
 - `private/configured_adapter_trials.json`：用原版 `fetch()` 加研究配置完成的两个真实 HTTP 采样结果。
 - `private/dataset.jsonl`：13 条本地研究记录（两篇新页面正文、9 条既有公告文本、2 条既有财经新闻摘要）；摘要不是全文，PDF 也可能损坏。
 - `private/dataset_summary.json`、`quality_evaluation.json`、`comparisons.md`：聚合指标、按样本质量指标和本地原始/清洗对照。
+- `intel_pipeline.py`：离线线索研究原型，生成来源谱系、图片引用、市场/行业/个股候选标签、意图/时效/增量特征、观测去重和事件候选关系。它不判定真假、不发网络请求、不下载图片。
+- `private/financial_leads.sqlite3`、`financial_leads.jsonl`、`financial_leads_result.json`：统一研究结构和本轮实际统计。原公告库、原始页面和旧数据集只读复用；图片只有引用，名称/语义/事件候选未核实。
 
 ## 复核
 
@@ -18,7 +20,19 @@
 
 ```powershell
 python -X utf8 research/juflow/study.py
+python -X utf8 research/juflow/intel_pipeline.py
 ```
+
+按后续 Agent 的检索粒度验证本地只读投影（还不是 Agent 或 REST API）：
+
+```powershell
+python -X utf8 research/juflow/intel_pipeline.py --scope market
+python -X utf8 research/juflow/intel_pipeline.py --scope industry --target agriculture_livestock
+python -X utf8 research/juflow/intel_pipeline.py --scope stock --target 600519
+python -m pytest backend/tests research/juflow/test_intel_pipeline.py -q
+```
+
+CLI 查询会把真实内容输出到本地终端；请勿把输出上传公开仓库。默认排除低质量文本，仍会返回带 `pending_verification` 的候选，其文本关联不代表市场影响或事实已核实。
 
 研究依赖安装在被忽略的 `.run/juflow-research-deps/`，没有改应用依赖清单。若需要恢复研究环境：
 

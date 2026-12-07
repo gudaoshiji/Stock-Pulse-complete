@@ -47,3 +47,11 @@ Codex 打开项目后优先运行本地服务与 Playwright，修复实际 UI/�
 实际执行 `python -X utf8 research/juflow/study.py`，默认离线复核本地真实样本，得到 13 条记录（9 条既有公告文本、2 条既有新闻摘要、2 篇新公开页面正文）。新正文使用固定 JuFlow 原始 fetch 基类加明确标注的研究配置；不是宣称所有原版金融适配器可用。已保存 1 条原 PDF 损坏失败案例及跨来源清洗误删限定语案例，详细聚合结论见 `JUFLOW_MULTI_SOURCE_STUDY.md`。
 
 `python -m pytest backend/tests -q` 实测 18 passed（1 个 Starlette/AnyIO 弃用警告）；`python scripts/smoke.py` PASS。没有运行 JuFlow 全项目服务/测试，没有额外进行 UI 验收。所有原始响应、正文对照、源码快照和 JSONL 数据集仅存 Git 忽略目录 `research/juflow/private/`；原公告数据库只读复用且哈希不变。没有扩大公告抓取、合并 main、推送原始数据或访问学校服务器。
+
+## 2026-12-07：面向市场/行业/个股的早期线索研究
+
+目标以最新用户要求为准，详见 `JUFLOW_LEAD_PIPELINE_PLAN.md`。增加离线研究原型 `research/juflow/intel_pipeline.py`，继续复用固定 JuFlow HTML 转换；不改原有后端/前端，不新增网络抓取、不下载图片、不判真假、不执行 Agent。13 个真实文档转为私有统一研究存储：21 条观测、22 个影响对象候选标签、31 个图片引用；字符质量低的公告仍隔离且原库哈希不变。
+
+实际执行 `python -X utf8 research/juflow/intel_pipeline.py`：在新建私有临时库首次写入 13 条，第二次新增 0，现有研究库可独立重新打开。默认质量过滤后市场/行业/个股相关文档为 1/2/9；标签仅为来源/词典/链接关联，不证明影响或真伪。来源页面股票链接还出现普通称谓误匹配，保持未解析名称和待核实状态。不同公司回购不能判同事件，最终关系 0 条；语义模型未运行。
+
+`python -m pytest backend/tests research/juflow/test_intel_pipeline.py -q` 实测 **25 passed**（既有后端18项+研究规则7项，1个既有弃用警告）；`python scripts/smoke.py` **PASS**。单测夹具是规则验证，不计入真实研究样本。私有结果、原文、媒体 URL 和 SQLite 均在既有忽略目录，不公开提交。
