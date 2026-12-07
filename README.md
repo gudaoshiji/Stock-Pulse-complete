@@ -62,11 +62,15 @@ Linux/macOS 使用 `.venv/bin/python scripts/dev_frontend.py`。访问 http://12
 - `GET /openapi.json` 返回 OpenAPI 规范，`GET /docs` 打开 Swagger UI。
 - 场外信息接口说明见 [REST API 契约](docs/api-contract.md)，支持 `POST /api/intel/fetch` 与 `GET /api/intel`。首次抓取会访问巨潮资讯并下载最多10个公告PDF；请控制使用频率。数据库默认为本地`backend/data/a_share_intel.sqlite3`，可通过`A_SHARE_INTEL_DB`修改。真实内容未获公开转载授权，不用于当前公开课程站点。
 
-本阶段后端验收见 [课程场外信息后端验收](COURSE_INTEL_BACKEND_ACCEPTANCE.md)。显式执行以下命令会启动本机临时服务、实际抓取10份茅台公告+1份其他股票公告+1篇公开文章，并把原始证据存入Git忽略目录；普通回归不要反复运行：
+后端验收见 [课程场外信息后端验收](COURSE_INTEL_BACKEND_ACCEPTANCE.md)，本地网页闭环见 [CP3前端验收](COURSE_INTEL_CP3_ACCEPTANCE.md)。页面导航“场外信息”支持代码/公司名/关键词查询、主动获取巨潮公告、最近获取统计、来源/候选对象/时间筛选、原始/清洗纯文本对照。关键词搜索已入库内容，“获取最新公告”只接收股票代码或完整公司简称，“刷新列表”不重新下载外部原文。
+
+显式执行以下命令会启动本机临时服务、实际抓取10份茅台公告+1份其他股票公告+1篇公开文章，并把原始证据存入Git忽略目录；普通回归不要反复运行：
 
 ```powershell
 python scripts/accept_intel_backend.py
 ```
+
+真实浏览器CP3脚本 `python tests/intel_e2e.py` 需要已安装Playwright Chromium及本地私有真实存档（用于HTML/低质量展示），从页面实时抓取600519和000858各10条。截图/响应保存在`.run/cp3/`，不提交源站内容。普通开发可直接按上述本地启动方式打开原网页，不需要运行验收采集脚本。没有私有存档时脚本明确失败，不生成替代资讯。
 
 ## 测试
 

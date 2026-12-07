@@ -69,3 +69,13 @@ Codex 打开项目后优先运行本地服务与 Playwright，修复实际 UI/�
 实际`python -X utf8 scripts/accept_intel_backend.py`通过本机Uvicorn HTTP对外请求：600519首次总10/新10/重0/失败0，立即再抓同ID集合总10/新0/重10/失败0（第二次正文缓存命中、仍请求实时列表）；代码前后缀/名称查10条，利润分配关键词命中4条，动态查询五粮液000858采1条，JuFlow有知有行公开文章采1篇。共6个巨潮JSON请求、11份PDF、2个JuFlow策略/正文请求，私有原件/哈希/HTTP响应在`research/course_acceptance/private/20261207T142911843999Z/`。独立进程重开验收库确认12条内容、双文本齐全、唯一约束存在；原研究输入哈希保持不变。
 
 实际`python -m pytest backend/tests research/juflow/test_intel_pipeline.py -q`为46 passed（1个既有弃用警告）；`python scripts/smoke.py` PASS；`npm --prefix frontend run check` PASS。没有把单测夹具、离线原响应回放或缓存称作新增实时资讯，也没有声称PDF表格全正确或标签影响已证实。真实数据不提交，JuFlow代码含MIT许可和本地改动说明；本次仅本机课程验收，不公开转载内容。
+
+## 2026-12-07：CP3前端集成及真实浏览器验收
+
+基于`6394103`，仅追加独立场外信息区域及导航、API客户端/ES模块、范围限定CSS、测试与文档。后端代码和研究样本保留。支持代码/公司名/关键词查询、主动获取公告、最近获取计数、来源/候选对象/时间筛选、分页、原始与清洗纯文本对照、低质量/空/失败/重试，沿用原深浅色风格。原始HTML仅用textContent，不创建正文HTML节点。
+
+实际`python -X utf8 tests/intel_e2e.py`使用本机审计后端新库：从浏览器按600519首次获取10、新10/失败0，立即同批再获取新0/重复10/失败0；按五粮液获取000858的10条并按代码查询。20个真实PDF下载+6个巨潮JSON请求，另2条旧真实HTML/坏PDF存档仅作显示异常覆盖，不假称联网新采。全部10组检查（含已有完整行情浏览器E2E）通过，pageerror为0，唯一控制台error来自故意断网测试。截图/请求/SQLite在Git忽略的`.run/cp3/20261207T145151735070Z/`。
+
+本地`tests/intel_ui_states.py`复制真实库只做GET和故意中断POST，不新增外部采集；22条分页、行业/空大盘筛选、错误恢复、信息故障不影响NVDA行情、320至1920响应式、390热门导航均通过。视觉基线固定`6394103`的静态文件，真实数据仍走本地后端；一次hero截图7像素微差被明确记录，测试改为解码逐像素及0.01%容差，而非伪称每次PNG哈希相同。详细最终结果在`ui-followup/followup_results.json`。
+
+`python -m pytest backend/tests research/juflow/test_intel_pipeline.py -q`实测46 passed（1个既有弃用警告），`npm --prefix frontend run check`4模块通过。完整修改清单与验收证据见`COURSE_INTEL_CP3_ACCEPTANCE.md`。未部署、未合并main、未提交真实正文/截图，不声称授权通过或所有移动浏览器已验证。
