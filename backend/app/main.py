@@ -6,12 +6,14 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from .data import CATALOG, MockDataAdapter, normalize
+from .intel.api import router as intel_router
 from .schemas import History, Quote, Range, SearchResult
 
 app = FastAPI(title='Stock Pulse API', version='1.0.0', description='Educational mock stock market API; no real trading data.')
 origins = os.getenv('CORS_ORIGINS','http://localhost:5173,http://127.0.0.1:5173').split(',')
 app.add_middleware(CORSMiddleware,allow_origins=[x.strip() for x in origins if x.strip()],allow_methods=['GET'],allow_headers=['Accept'])
 adapter = MockDataAdapter()
+app.include_router(intel_router)
 
 def valid_symbol(symbol: str) -> str:
     normalized = normalize(symbol)
