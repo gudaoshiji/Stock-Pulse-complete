@@ -24,6 +24,25 @@ def sample(**changes):
     return replace(value, **changes)
 
 
+def test_source_backed_security_search_returns_market_candidates(monkeypatch):
+    candidates=[
+        {'stock_code':'600519','company_name':'贵州茅台','market':'CN_A','exchange':'SSE','security_id':'CN_A:SSE:600519'},
+        {'stock_code':'000858','company_name':'五粮液','market':'CN_A','exchange':'SZSE','security_id':'CN_A:SZSE:000858'},
+    ]
+    monkeypatch.setattr(CNINFOAdapter,'search_securities',lambda self,query,market='':candidates)
+    response=TestClient(app).post('/api/intel/securities/search',json={'query':'贵州'})
+    assert response.status_code==200
+    payload=response.json()
+    assert payload['source']=='巨潮资讯网'
+    assert [row['stock_code'] for row in payload['items']]==['600519','000858']
+    assert payload['items'][0]['security_id']=='CN_A:SSE:600519'
+
+
+def test_source_backed_security_search_rejects_empty_query():
+    response=TestClient(app).post('/api/intel/securities/search',json={'query':''})
+    assert response.status_code==422
+
+
 @pytest.mark.parametrize('code', ['600519', 'SH600519', '600519.SH', ' sh600519 ', 'SZ300750', '300750.SZ'])
 def test_normalize_security_code(code):
     assert normalize_code(code) == ('300750' if '300750' in code else '600519')

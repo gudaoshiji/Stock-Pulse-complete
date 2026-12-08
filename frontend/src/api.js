@@ -7,4 +7,4 @@ async function intelJSON(path,body){
   if(!response.ok){let message=`请求失败（${response.status}）`;try{const data=await response.json();if(typeof data.detail==='string')message=data.detail;}catch{}const error=new Error(message);error.status=response.status;throw error;}
   return response.json();
 }
-export const intelApi={list:params=>intelJSON(`?${new URLSearchParams(params)}`),fetch:(query,market='')=>intelJSON('/fetch',{query,limit:10,source:'cninfo',market})};
+export const intelApi={list:params=>intelJSON(`?${new URLSearchParams(params)}`),fetch:(query,market='')=>intelJSON('/fetch',{query,limit:10,source:'cninfo',market}),searchSecurities:(query,market='')=>intelJSON('/securities/search',{query,market})};

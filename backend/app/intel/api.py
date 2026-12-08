@@ -7,7 +7,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from .adapter import SourceError
+from .adapter import CNINFOAdapter, SourceError
 from .content_store import ContentStore
 from .juflow_adapter import JuFlowPageAdapter
 from .processing import normalize_code
@@ -31,6 +31,22 @@ class FetchRequest(BaseModel):
     url: str = Field(default='', max_length=2048)
     refresh: bool = False
     market: Literal['', 'CN_A', 'CN_NEEQ', 'HK'] = ''
+
+
+class SecuritySearchRequest(BaseModel):
+    query: str = Field(min_length=1, max_length=64)
+    market: Literal['', 'CN_A', 'CN_NEEQ', 'HK'] = ''
+
+
+@router.post('/securities/search')
+def search_securities(request: SecuritySearchRequest):
+    try:
+        items=CNINFOAdapter().search_securities(request.query,request.market)
+    except ValueError as exc:
+        raise HTTPException(422,str(exc)) from exc
+    except SourceError as exc:
+        raise HTTPException(502,'证券检索暂不可用，请稍后重试') from exc
+    return {'query':request.query,'source':'巨潮资讯网','items':items}
 
 
 @router.post("/fetch")

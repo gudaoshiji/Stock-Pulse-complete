@@ -6,6 +6,7 @@
 | GET /api/v1/stocks/search | q（可空，最多64字符） | items: Stock[] |
 | GET /api/v1/stocks/{symbol}/quote | 股票代码 | Quote |
 | GET /api/v1/stocks/{symbol}/history | range=1D/5D/1M/1Y | symbol, range, points, is_mock |
+| POST /api/intel/securities/search | query（1..64字符）, market可选 | source, items[]；证券代码、名称、市场、交易所、security_id |
 
 Stock: symbol, name, market, exchange, currency, is_index。
 Quote: Stock + price, change, change_pct, open, prev_close, high, low, volume, turnover, pe, market_cap, as_of, is_mock。价格以对应币种或指数点表示；change_pct 单位百分比；PE、市值允许 null。as_of 是模拟样本当地时间，不是当前更新时间。
@@ -14,6 +15,8 @@ History.points: time, open, high, low, close, volume。1D 为最后一日5分钟
 错误：400 非法代码格式，404 未支持代码，422 参数校验失败。FastAPI 的 detail 字段为错误提示或参数错误列表。搜索无匹配返回 200 + 空数组。
 
 ## 课程场外信息 API（独立于 Mock 行情）
+
+`POST /api/intel/securities/search`复用巨潮证券解析接口提供实时名称/代码候选，不抓公告、不返回完整证券目录。名称有多匹配时，客户端须展示市场/交易所/代码并让用户选择。搜索候选的可访问性不代表已获授权缓存/展示，也不代表全市场目录完整。空`GET /api/intel`只用于显式浏览本地最新已采集资讯；用户空输入搜索必须在前端拦截，不能将空查询结果误作证券搜索结果。
 
 `POST /api/intel/fetch` 的默认来源是巨潮：
 

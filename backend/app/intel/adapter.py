@@ -96,6 +96,27 @@ class CNINFOAdapter:
                                'security_id':security_id,'column':column})
         return candidates
 
+    def search_securities(self, query: str, market: str = '') -> list[dict]:
+        """Return source-backed security candidates for interactive search, without collecting documents."""
+        original=query.strip()
+        if not original or len(original)>64 or not re.fullmatch(r"[\w\u4e00-\u9fff.\- ]+",original,re.UNICODE):
+            return []
+        normalized,hint=parse_security_query(original)
+        hint=market.upper() or hint
+        rows=self._search_securities(normalized)
+        if normalized.isdigit():
+            rows=[row for row in rows if row['code']==normalized]
+        else:
+            exact=[row for row in rows if str(row.get('zwjc','')).casefold()==normalized.casefold()]
+            rows=exact or rows
+        if hint:
+            rows=[row for row in rows if self._market_matches(row,hint)]
+        return [{
+            'stock_code':row['code'],'company_name':str(row.get('zwjc') or ''),
+            'market':row['market'],'exchange':row['exchange'],'security_id':row['security_id'],
+            'symbol':row['code'],'name':str(row.get('zwjc') or ''),
+        } for row in rows[:10]]
+
     @staticmethod
     def _market_matches(row: dict, market: str | None) -> bool:
         if not market:
