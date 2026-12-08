@@ -48,7 +48,8 @@ JuFlow 复用的公开文章采集（每次一篇）：
 | `market` | 空、`CN_A`（沪深北A股）、`CN_NEEQ`、`HK`；与`query`可共同使用 |
 | `source` | 空/`all`、`cninfo`、`juflow`，或实际来源名“巨潮资讯网”“有知有行”“淘股吧” |
 | `limit` / `offset` | 1..100 / 0..100000 |
-| `sort` | `time`最新优先（默认）或`time_asc`；未知日期放后 |
+| `sort` | `time`最新优先（默认）、`time_asc`最早优先或`relevance`相关性优先；相关性排序返回逐条评分依据 |
+| `security_id` / `keywords` | `scope=stock`时可传完整统一证券ID进行精确跨市场筛选；`keywords`为相关性评分词，以`|`、逗号或空格分隔 |
 | `scope` / `target` | 基础多标签`market`/`industry`/`stock`；`target`须与`scope`同用；证券target也规范前后缀 |
 
 返回 `total,limit,offset,items[]`。每项包含：`id`、`source_item_id`、`stock_code`、`market`、`exchange`、`security_id`、`security_aliases`、`company_name`、`source`、`title`、`raw_content`、`clean_content`、`url`、`published_at`、`published_raw`、`time_precision`、`time_zone`、`fetched_at`、`parse_status`、`content_kind`、`content_hash`、`labels[]`、`cleaning_actions[]`、`provenance[]`。兼容旧字段 `announcement_id`、`raw_text`、`clean_text`、`source_url`。
@@ -56,6 +57,8 @@ JuFlow 复用的公开文章采集（每次一篇）：
 时间是ISO8601或仅日期字符串。未知时间为null，精度`unknown`；只给日期时为`day`，不补午夜；巨潮保留原始epoch字符串，规范结果为UTC，精度`millisecond`。无时区的中国站点年月日时分按Asia/Shanghai假设并在`time_zone`明确记录。不会采用JuFlow抓取时刻作为源发布时间。
 
 标签含`scope,target,status,basis,evidence`。来源代码为`source_declared`，词典为`candidate_association`，原站公司名链接为`needs_entity_verification`；均不是市场影响或真假确认。不把“A股股份”自动标为大盘，不把社交@用户名当证券。社交来源没有证实代码时`stock_code`为空，只留名称候选；不把用户输入强行赋给文章。
+
+相关性排序为解释型规则分：精确证券关联 +5；每个唯一标题关键词 +5（上限10）；每个唯一清洗正文关键词 +2（上限6）；实际发布时间在24小时内按`3 × max(0,1-age_hours/24)`计算新鲜度（上限3）。日期精度只有`day`时按日粒度计算；未知/无效发布时间新鲜度为0。结果返回`relevance_score`、`freshness_score`和`relevance_breakdown`，可逐项查看命中的关键词、时间依据及证券ID匹配。没有阅读量/评论量字段，所以热度分固定记为`not_available`，不纳入排序，也不将此排序称为真实热度。个股请求同时传完整`security_id`，后端只返回该统一证券ID下具有`stock/source_declared`关联标签的记录；证券代码文本匹配只用于搜索，不作为个股归属证明。
 
 存储默认 `backend/data/a_share_intel.sqlite3`，可用`A_SHARE_INTEL_DB`修改。`security_id`格式为`市场:交易所:来源代码`（例如`CN_A:BSE:920002`、`CN_NEEQ:NEEQ:430047`、`HK:HKEX:00700`），证券代码始终保留前导零。内容哈希纳入security_id；来源编号主键为来源+security_id+编号；观测和别名同样含统一证券身份，防止跨市场碰撞。旧库启动迁移前自动生成`<db>.pre-market-migration.bak`，再补市场字段并保留原raw/clean记录；旧市场仅根据可识别的代码模式推断，无法判断的证券标为UNKNOWN/未关联，不回填虚构市场。研究/试运行时仍建议先在数据库副本上验证并保留用户级备份。
 

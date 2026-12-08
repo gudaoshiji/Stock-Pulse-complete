@@ -72,23 +72,22 @@ def run():
             page.goto(base);expect(page.locator('#stock-meta')).to_contain_text('AAPL')
             page.locator('nav a[href="#intel"]').click()
             def query(value):
-                page.locator('#intel-query').fill(value);page.locator('#intel-search').click()
+                page.locator('#symbol').fill(value);page.locator('#search-form button[type=submit]').click()
                 expect(page.locator('#intel-workspace')).to_have_attribute('aria-busy','false',timeout=20000)
-                expect(page.locator('#intel-status')).to_contain_text('找到' if value else '请输入')
-            assert page.locator('#intel-search').text_content()=='搜索资讯'
-            assert page.locator('#intel-fetch').text_content()=='更新公告'
-            assert page.locator('#intel-refresh').count()==0
-            before=len(requests);query('');expect(page.locator('#intel-feed')).to_contain_text('输入证券代码')
-            expect(page.locator('.intel-item')).to_have_count(0);assert not any('/api/intel' in u for u in requests[before:])
-            results['checks'].append('empty_search_prompts_without_listing_database')
+            assert not any('/api/intel?' in u for u in requests)
             assert page.locator('#intel-diagnostics').evaluate('(n)=>!n.open')
+            before=len(requests);page.locator('#search-form').evaluate('(f)=>f.requestSubmit()')
+            expect(page.locator('#notice')).to_contain_text('请输入')
+            expect(page.locator('.intel-item')).to_have_count(0);assert not any('/api/intel' in u for u in requests[before:])
+            results['checks'].append('empty_search_and_initial_state_do_not_query_mixed_history')
             query('600519');expect(page.locator('.intel-item')).to_have_count(10)
+            assert any('security_id=CN_A%3ASSE%3A600519' in u for u in requests)
             assert not any('/api/intel/fetch' in u for u in requests[before:])
-            results['checks'].append('cached_security_search_avoids_external_collection')
+            results['checks'].append('selected_security_uses_exact_market_identity_and_cached_rows')
             page.locator('#intel-scope').select_option('industry');expect(page.locator('#intel-workspace')).to_have_attribute('aria-busy','false')
             expect(page.locator('.intel-item').first).to_be_visible()
             page.locator('#intel-scope').select_option('market');expect(page.locator('#intel-workspace')).to_have_attribute('aria-busy','false')
-            expect(page.locator('#intel-feed')).to_contain_text('没有找到相关资讯')
+            expect(page.locator('#intel-feed')).to_contain_text('本地暂无')
             page.locator('#intel-scope').select_option('');expect(page.locator('#intel-workspace')).to_have_attribute('aria-busy','false')
             results['checks'].append('existing_category_filter_and_empty_state')
             query('600519')
@@ -101,15 +100,19 @@ def run():
             query('600519');expect(page.locator('.intel-item')).to_have_count(10)
             results['checks'].append('update_failure_has_friendly_state_and_search_recovers')
             # Retry GET failure while original Mock quote can still be changed independently.
-            page.route('**/api/intel?*',lambda route:route.abort());page.locator('#intel-search').click()
+            page.route('**/api/intel?*',lambda route:route.abort());page.locator('#search-form button[type=submit]').click()
             expect(page.locator('#intel-status')).to_contain_text('暂时无法连接资讯服务')
-            page.locator('#symbol').fill('NVDA');page.locator('#symbol').press('Enter')
+            page.unroute('**/api/intel?*')
+            page.locator('[data-directory-market="US"]').click();page.locator('[data-symbol="NVDA"]').click()
             expect(page.locator('#stock-meta')).to_contain_text('NVDA')
-            page.unroute('**/api/intel?*');page.locator('#intel-retry').click()
-            expect(page.locator('#intel-status')).to_contain_text('找到')
+            query('600519')
+            expect(page.locator('.intel-item')).to_have_count(10)
             results['checks'].append('intel_failure_does_not_block_mock_quote')
             # Review a visibly changed PDF (page marker removed), not an unchanged table report.
             query('000858');expect(page.locator('.intel-item')).to_have_count(10)
+            page.locator('#intel-sort').select_option('relevance');expect(page.locator('#intel-workspace')).to_have_attribute('aria-busy','false')
+            scores=[float(x.inner_text().split('相关 ')[1].split(' ·')[0]) for x in page.locator('.intel-relevance-badge').all()]
+            assert scores==sorted(scores,reverse=True)
             page.locator('.intel-item').first.click()
             assert not page.locator('#intel-text-disclosure').evaluate('(n)=>n.open')
             page.locator('#intel-text-disclosure > summary').click()
@@ -132,11 +135,11 @@ def run():
             page.screenshot(path=folder/'current-home.png')
             page.locator('.hero').screenshot(path=folder/'current-hero.png')
             page.locator('#market').screenshot(path=folder/'current-market.png')
-            originals={name:subprocess.check_output(['git','show','6394103:'+name],cwd=ROOT) for name in
-                       ['frontend/index.html','frontend/src/styles.css','frontend/src/app.js']}
+            originals={name:subprocess.check_output(['git','show','4973752:'+name],cwd=ROOT) for name in
+                       ['frontend/index.html','frontend/src/styles.css','frontend/src/app.js','frontend/src/intel.js']}
             def baseline(route):
                 pathname=route.request.url.split(base)[-1].split('?')[0]
-                key={'/':'frontend/index.html','/src/styles.css':'frontend/src/styles.css','/src/app.js':'frontend/src/app.js'}.get(pathname)
+                key={'/':'frontend/index.html','/src/styles.css':'frontend/src/styles.css','/src/app.js':'frontend/src/app.js','/src/intel.js':'frontend/src/intel.js'}.get(pathname)
                 if key:route.fulfill(body=originals[key],content_type='text/html' if pathname=='/' else 'text/css' if pathname.endswith('.css') else 'application/javascript')
                 else:route.continue_()
             page.route('**/*',baseline);page.goto(base);expect(page.locator('#stock-meta')).to_contain_text('AAPL')
@@ -155,7 +158,7 @@ def run():
                     'ratio':count/(a[0]*a[1]),'max_allowed_ratio':.0001}
                 assert count/(a[0]*a[1])<=.0001,results['pixel_comparison'][region]
             assert not errors,errors
-            results['page_errors']=errors;results['checks'].append('baseline_6394103_hero_market_within_explicit_pixel_tolerance')
+            results['page_errors']=errors;results['checks'].append('baseline_4973752_hero_market_within_explicit_pixel_tolerance')
             browser.close();results['passed']=True
     finally:
         server.terminate();server.wait(timeout=10);log.close()

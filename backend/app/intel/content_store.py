@@ -1,9 +1,11 @@
 """SQLite storage for source-observed public information, with market-aware identity."""
 import hashlib
 import json
+import re
 import sqlite3
 from contextlib import contextmanager
 from dataclasses import asdict
+from datetime import datetime, timezone
 from pathlib import Path
 
 from .models import IntelContent
@@ -330,7 +332,55 @@ class ContentStore:
                     (doc_id,label['scope'],label['target'],json.dumps(label,ensure_ascii=False)))
             return inserted, doc_id
 
-    def query(self, query='', source='', limit=20, offset=0, scope='', target='', sort='time', market=''):
+    @staticmethod
+    def _score_relevance(item, terms, security_id='', now=None):
+        now=now or datetime.now(timezone.utc)
+        clean_terms=[]
+        for term in terms:
+            value=str(term).strip().casefold()
+            if value and value not in clean_terms:
+                clean_terms.append(value)
+        title=(item.get('title') or '').casefold()
+        body=(item.get('clean_content') or '').casefold()
+        title_hits=[term for term in clean_terms if term in title]
+        body_hits=[term for term in clean_terms if term in body]
+        security_match=bool(security_id and item.get('security_id')==security_id)
+        security_points=5 if security_match else 0
+        title_points=min(10,5*len(title_hits))
+        body_points=min(6,2*len(body_hits))
+        freshness_points=0.0
+        age_hours=None
+        time_basis='unknown'
+        published=item.get('published_at')
+        precision=item.get('time_precision') or 'unknown'
+        if published:
+            try:
+                stamp=datetime.fromisoformat(str(published).replace('Z','+00:00'))
+                if precision=='day' or len(str(published))==10:
+                    age_hours=max(0.0,(now.date()-stamp.date()).days*24.0)
+                    time_basis='published_day'
+                else:
+                    if stamp.tzinfo is None:
+                        stamp=stamp.replace(tzinfo=timezone.utc)
+                    age_hours=max(0.0,(now-stamp.astimezone(timezone.utc)).total_seconds()/3600)
+                    time_basis='published_'+precision
+                freshness_points=round(3*max(0.0,1.0-age_hours/24.0),2)
+            except (ValueError,TypeError,OverflowError):
+                time_basis='invalid_published_time'
+        breakdown={
+            'security_match':{'points':security_points,'matched':security_match,'security_id':security_id or None},
+            'title_keywords':{'points':title_points,'matched_terms':title_hits,'weight_per_term':5,'cap':10},
+            'body_keywords':{'points':body_points,'matched_terms':body_hits,'weight_per_term':2,'cap':6},
+            'freshness':{'points':freshness_points,'age_hours':round(age_hours,2) if age_hours is not None else None,
+                         'max_points':3,'window_hours':24,'basis':time_basis},
+            'popularity':{'points':0,'status':'not_available'},
+        }
+        item['relevance_score']=round(security_points+title_points+body_points+freshness_points,2)
+        item['freshness_score']=freshness_points
+        item['relevance_breakdown']=breakdown
+        return item
+
+    def query(self, query='', source='', limit=20, offset=0, scope='', target='', sort='time', market='', security_id='', keywords=''):
         clauses,args=[],[]
         normalized,hint=parse_security_query(query)
         if normalized:
@@ -345,6 +395,9 @@ class ContentStore:
             args.extend([hint,normalized,hint])
         if market:
             clauses.append('d.market=?');args.append(market)
+        if security_id:
+            clauses.append('d.security_id=?');args.append(security_id)
+            clauses.append("EXISTS (SELECT 1 FROM intel_labels sl WHERE sl.document_id=d.id AND sl.scope='stock' AND sl.target=d.security_id)")
         if source=='cninfo':source='巨潮资讯网'
         if source=='juflow':
             clauses.append("EXISTS (SELECT 1 FROM intel_observations o WHERE o.document_id=d.id AND o.source IN ('有知有行','淘股吧'))")
@@ -369,9 +422,11 @@ class ContentStore:
         order='ASC' if sort=='time_asc' else 'DESC'
         with self.connect() as conn:
             total=conn.execute('SELECT COUNT(*) FROM intel_documents d'+where,args).fetchone()[0]
-            rows=conn.execute('SELECT d.* FROM intel_documents d'+where+
-                f' ORDER BY (d.published_at IS NULL),julianday(d.published_at) {order},d.id {order} LIMIT ? OFFSET ?',
-                [*args,limit,offset]).fetchall()
+            sql='SELECT d.* FROM intel_documents d'+where+f' ORDER BY (d.published_at IS NULL),julianday(d.published_at) {order},d.id {order}'
+            if sort!='relevance':
+                rows=conn.execute(sql+' LIMIT ? OFFSET ?',[*args,limit,offset]).fetchall()
+            else:
+                rows=conn.execute(sql,args).fetchall()
             items=[]
             for row in rows:
                 item=self.decode(row)
@@ -379,5 +434,9 @@ class ContentStore:
                     FROM intel_observations WHERE document_id=? ORDER BY fetched_at''',(row['id'],))]
                 item['labels']=[json.loads(r[0]) for r in conn.execute('SELECT payload FROM intel_labels WHERE document_id=?',(row['id'],))]
                 item['security_aliases']=[r[0] for r in conn.execute('SELECT alias FROM intel_security_aliases WHERE security_id=? ORDER BY alias',(row['security_id'],))]
-                items.append(item)
+                terms=[*re.split(r'[|,，、\s]+',query),*re.split(r'[|,，、\s]+',keywords)]
+                items.append(self._score_relevance(item,terms,security_id))
+            if sort=='relevance':
+                items.sort(key=lambda item:(item['relevance_score'],item.get('published_at') or '',item['id']),reverse=True)
+                items=items[offset:offset+limit]
             return items,total

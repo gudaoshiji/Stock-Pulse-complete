@@ -122,8 +122,8 @@ def test_market_identity_prevents_cross_exchange_dedupe_and_keeps_code_aliases(t
     common=dict(source_item_id='same-source-id',stock_code='00700',company_name='同码测试',source='CNINFO',
                 title='同标题',raw_content='正文',clean_content='正文',url='https://example.invalid/a.pdf',
                 published_at='2026-12-01',fetched_at='2026-12-08',parse_status='extracted')
-    hk=IntelContent(**common,market='HK',exchange='HKEX',security_id='HK:HKEX:00700',security_aliases=['00700.HK'],security_alias_exchanges={'00700':'HKEX','00700.HK':'HKEX'})
-    mainland=IntelContent(**common,market='CN_A',exchange='SSE',security_id='CN_A:SSE:00700',security_aliases=['SH00700'])
+    hk=IntelContent(**common,market='HK',exchange='HKEX',security_id='HK:HKEX:00700',security_aliases=['00700.HK'],security_alias_exchanges={'00700':'HKEX','00700.HK':'HKEX'},labels=[{'scope':'stock','target':'HK:HKEX:00700'}])
+    mainland=IntelContent(**common,market='CN_A',exchange='SSE',security_id='CN_A:SSE:00700',security_aliases=['SH00700'],labels=[{'scope':'stock','target':'CN_A:SSE:00700'}])
     assert store.ingest(hk)[0]
     assert store.ingest(mainland)[0]
     assert store.query('00700')[1]==2
@@ -131,6 +131,9 @@ def test_market_identity_prevents_cross_exchange_dedupe_and_keeps_code_aliases(t
     assert store.query('00700.HK',market='HK')[1]==1
     assert store.query('00700',market='HK')[1]==1
     assert store.query('00700',market='CN_A')[1]==1
+    assert store.query(scope='stock',security_id='HK:HKEX:00700')[1]==1
+    assert store.query(scope='stock',security_id='CN_A:SSE:00700')[1]==1
+    assert store.query(scope='stock',security_id='HK:HKEX:00700')[0][0]['security_id']=='HK:HKEX:00700'
     with store.connect() as conn:
         assert conn.execute('SELECT count(*) FROM intel_source_items').fetchone()[0]==2
         assert conn.execute('SELECT count(*) FROM intel_observations').fetchone()[0]==2
@@ -290,7 +293,31 @@ def test_collection_and_query_api_filters_and_cors(tmp_path, monkeypatch):
     assert data['total'] == 1 and data['items'][0]['raw_content'] and data['items'][0]['clean_content']
     assert client.get('/api/intel?scope=stock&target=600519.SH').json()['total'] == 1
     assert client.get('/api/intel?scope=industry&target=agriculture_livestock').json()['total'] == 1
+    ranked=client.get('/api/intel?scope=stock&security_id=CN_A:SSE:600519&keywords=回购&sort=relevance').json()
+    assert ranked['total']==1
+    assert ranked['items'][0]['relevance_score']>0
+    assert ranked['items'][0]['relevance_breakdown']['security_match']['matched'] is True
+    assert ranked['items'][0]['relevance_breakdown']['popularity']['status']=='not_available'
+    assert client.get('/api/intel?scope=stock&security_id=HK:HKEX:00700').status_code==200
+    assert client.get('/api/intel?security_id=CN_A:SSE:600519').status_code==422
+    assert client.get('/api/intel?sort=hot').status_code==422
     assert client.get('/api/intel?target=600519').status_code == 422
     assert client.post('/api/intel/fetch', json={'source': 'juflow', 'url': 'https://127.0.0.1'}).status_code == 422
     response = client.options('/api/intel/fetch', headers={'Origin': 'http://localhost:5173', 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'content-type'})
     assert response.status_code == 200 and 'POST' in response.headers['access-control-allow-methods']
+
+
+def test_relevance_score_is_explainable_and_freshness_uses_published_time():
+    from datetime import datetime, timezone
+    now=datetime(2026,12,9,12,tzinfo=timezone.utc)
+    fresh={'security_id':'CN_A:SSE:600519','title':'贵州茅台回购进展','clean_content':'贵州茅台回购金额100万元','published_at':'2026-12-09T00:00:00+00:00','time_precision':'second'}
+    older={'security_id':'CN_A:SSE:600519','title':'其他公告','clean_content':'正文','published_at':'2026-12-01T00:00:00+00:00','time_precision':'second'}
+    fresh=ContentStore._score_relevance(fresh,['贵州茅台','回购'],'CN_A:SSE:600519',now)
+    older=ContentStore._score_relevance(older,['贵州茅台','回购'],'CN_A:SSE:600519',now)
+    assert fresh['relevance_score']>older['relevance_score']
+    assert fresh['relevance_breakdown']['security_match']['points']==5
+    assert fresh['relevance_breakdown']['title_keywords']['matched_terms']==['贵州茅台','回购']
+    assert fresh['relevance_breakdown']['body_keywords']['matched_terms']==['贵州茅台','回购']
+    assert fresh['freshness_score']==1.5
+    assert older['freshness_score']==0
+    assert fresh['relevance_breakdown']['popularity']['points']==0

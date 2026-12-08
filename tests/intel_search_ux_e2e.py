@@ -10,21 +10,27 @@ OUT=ROOT/'.run'/'stock-pulse-ux'
 OUT.mkdir(parents=True,exist_ok=True)
 
 def run():
-    checks=[];errors=[];api_calls=[]
+    checks=[];errors=[];api_calls=[];intel_responses=[]
     with sync_playwright() as p:
         browser=p.chromium.launch(headless=True)
         page=browser.new_page(viewport={'width':1440,'height':1000})
         page.on('pageerror',lambda error:errors.append(str(error)))
         page.on('request',lambda req:api_calls.append((req.method,req.url)) if '/api/intel' in req.url else None)
+        def capture_response(response):
+            if '/api/intel?' in response.url and response.status==200:
+                try:intel_responses.append((response.url,response.json()))
+                except Exception:pass
+        page.on('response',capture_response)
         page.goto(BASE,wait_until='networkidle')
         expect(page.locator('#stock-meta')).to_contain_text('AAPL')
         expect(page.locator('#intel-workspace')).to_have_attribute('aria-busy','false')
-        expect(page.locator('.intel-item').first).to_be_visible()
-        expect(page.locator('#intel-toolbar')).to_be_visible()
-        expect(page.locator('#intel-count')).to_contain_text('最新已采集资讯')
+        expect(page.locator('#intel-feed')).to_contain_text('选择一只股票后')
+        expect(page.locator('.intel-item')).to_have_count(0)
+        expect(page.locator('#intel-toolbar')).to_be_hidden()
         assert not page.locator('#intel-diagnostics').evaluate('(n)=>n.open')
-        page.locator('#intel').screenshot(path=OUT/'latest-market-news.png',animations='disabled',style='.top{visibility:hidden!important}')
-        checks.append('default-feed-browses-only-locally-collected-latest-items')
+        assert not any(method=='GET' and '/api/intel?' in url for method,url in api_calls),'No mixed history query on page load'
+        page.locator('#intel').screenshot(path=OUT/'unselected-security-guide.png',animations='disabled',style='.top{visibility:hidden!important}')
+        checks.append('default-view-is-empty-guide-and-does-not-query-all-history')
 
         before=len(api_calls)
         page.locator('#search-form').evaluate('(f)=>f.requestSubmit()')
@@ -41,10 +47,25 @@ def run():
         expect(page.locator('#intel-workspace')).to_have_attribute('aria-busy','false',timeout=240000)
         expect(page.locator('.intel-item').first).to_contain_text('贵州茅台')
         expect(page.locator('#intel-detail')).to_contain_text('600519')
+        expect(page.locator('#intel-count')).to_contain_text('600519')
+        list_result=next((data for url,data in reversed(intel_responses) if 'security_id=CN_A%3ASSE%3A600519' in url),None)
+        assert list_result and list_result['items'],'Selected stock list must be filtered by exact security_id'
+        assert all(row['security_id']=='CN_A:SSE:600519' for row in list_result['items']),'No other market/security may leak into selected stock results'
         assert any(method=='POST' and '/api/intel/securities/search' in url for method,url in api_calls)
         assert not any(method=='POST' and url.endswith('/api/intel/fetch') for method,url in api_calls),'Existing local news should prevent redundant collection'
         expect(page.locator('#intel-fetch')).to_be_visible()
-        checks.append('live-source-security-candidate-selects-and-loads-existing-news')
+        expect(page.locator('.intel-relevance-badge').first).to_contain_text('相关')
+        checks.append('live-candidate-loads-exact-security-and-explainable-scores')
+
+        page.locator('#intel-sort').select_option('relevance')
+        expect(page.locator('#intel-workspace')).to_have_attribute('aria-busy','false')
+        expect(page.locator('.intel-relevance-badge').first).to_be_visible()
+        ranked=next((data for url,data in reversed(intel_responses) if 'sort=relevance' in url),None)
+        assert ranked and all('relevance_breakdown' in row and 'freshness_score' in row for row in ranked['items'])
+        scores=[row['relevance_score'] for row in ranked['items']]
+        assert scores==sorted(scores,reverse=True)
+        assert all(row['relevance_breakdown']['popularity']['status']=='not_available' for row in ranked['items'])
+        checks.append('relevance-sort-is-descending-and-explains-evidence-without-fake-heat')
 
         page.locator('#symbol').fill('万达')
         expect(page.locator('#suggestions button').nth(2)).to_be_visible(timeout=30000)
@@ -68,7 +89,7 @@ def run():
         page.locator('#symbol').fill('pulse无匹配关键词测试')
         page.locator('#search-form button[type=submit]').click()
         expect(page.locator('#intel-workspace')).to_have_attribute('aria-busy','false',timeout=30000)
-        expect(page.locator('#intel-feed')).to_contain_text('没有找到已采集的相关资讯')
+        expect(page.locator('#intel-feed')).to_contain_text('没有找到与搜索词相关的已采集资讯')
         assert sum(method=='POST' and url.endswith('/api/intel/fetch') for method,url in api_calls)==before_fetch
         checks.append('ordinary-keyword-search-is-local-only')
 

@@ -80,11 +80,16 @@ def query_announcements(
     offset: int = Query(0, ge=0, le=100_000),
     scope: Literal['', 'market', 'industry', 'stock'] = '',
     target: str = Query('', max_length=64),
-    sort: Literal['time', 'time_asc'] = 'time',
+    sort: Literal['time', 'time_asc', 'relevance'] = 'time',
     market: Literal['', 'CN_A', 'CN_NEEQ', 'HK'] = '',
+    security_id: str = Query('', max_length=128),
+    keywords: str = Query('', max_length=256),
 ):
     if target and not scope:
         raise HTTPException(422, 'target 需要同时提供 scope')
+    if security_id and (not scope or not security_id.startswith(('CN_A:','CN_NEEQ:','HK:'))):
+        raise HTTPException(422, 'security_id 需要与信息分类同时提供，且必须是完整市场证券标识')
     rows, total = service.store.query(query=query.strip(), source=source.strip(), limit=limit, offset=offset,
-                                    scope=scope, target=target.strip(), sort=sort, market=market)
+                                    scope=scope, target=target.strip(), sort=sort, market=market,
+                                    security_id=security_id.strip(), keywords=keywords.strip())
     return {"total": total, "limit": limit, "offset": offset, "items": rows}

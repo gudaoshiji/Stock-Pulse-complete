@@ -43,6 +43,9 @@ body{background:var(--page);color:var(--page-ink)}body.dark{color-scheme:dark;--
 .intel-text-disclosure .intel-warning{margin:0 0 12px}
 .intel-evidence{padding-bottom:2px}
 .intel-status-row p{line-height:1.7}
+.intel-dev-note{font-size:11px;color:var(--page-muted);margin:8px 0}
+#intel-dev-browse{border:1px solid var(--page-line);border-radius:8px;padding:7px 10px;color:var(--page-accent);font-size:11px;background:var(--card)}
+.intel-relevance-badge{font-size:10px;color:var(--page-accent);font-variant-numeric:tabular-nums}
 #intel-workspace[data-results="false"]{grid-template-columns:minmax(0,1fr)}
 #intel-workspace[data-results="false"] .intel-detail{display:none}
 .intel-guide{min-height:190px}
