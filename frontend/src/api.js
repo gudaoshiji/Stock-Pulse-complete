@@ -4,7 +4,7 @@ export const api={search:(q,signal)=>getJSON(`/stocks/search?q=${encodeURICompon
 
 async function intelJSON(path,body){
   const response=await fetch(`/api/intel${path}`,{method:body?'POST':'GET',headers:{Accept:'application/json',...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(body?240000:20000)});
-  if(!response.ok){let message=`请求失败（${response.status}）`;try{const data=await response.json();if(typeof data.detail==='string')message=data.detail;}catch{}throw new Error(message);}
+  if(!response.ok){let message=`请求失败（${response.status}）`;try{const data=await response.json();if(typeof data.detail==='string')message=data.detail;}catch{}const error=new Error(message);error.status=response.status;throw error;}
   return response.json();
 }
 export const intelApi={list:params=>intelJSON(`?${new URLSearchParams(params)}`),fetch:(query,market='')=>intelJSON('/fetch',{query,limit:10,source:'cninfo',market})};

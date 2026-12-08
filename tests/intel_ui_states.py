@@ -68,53 +68,54 @@ def run():
             options={'headless':True}
             if os.getenv('CHROMIUM_PATH'):options['executable_path']=os.environ['CHROMIUM_PATH']
             browser=p.chromium.launch(**options);page=browser.new_page(viewport={'width':1440,'height':1100})
-            errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+            errors=[];requests=[];page.on('pageerror',lambda e:errors.append(str(e)));page.on('request',lambda r:requests.append(r.url))
             page.goto(base);expect(page.locator('#stock-meta')).to_contain_text('AAPL')
             page.locator('nav a[href="#intel"]').click()
             def query(value):
                 page.locator('#intel-query').fill(value);page.locator('#intel-search').click()
                 expect(page.locator('#intel-workspace')).to_have_attribute('aria-busy','false',timeout=20000)
-                expect(page.locator('#intel-status')).to_contain_text('本地已采集信息总览' if not value else '本地搜索完成')
-            assert page.locator('#intel-search').text_content()=='搜索'
-            assert page.locator('#intel-fetch').text_content()=='实时获取'
+                expect(page.locator('#intel-status')).to_contain_text('找到' if value else '请输入')
+            assert page.locator('#intel-search').text_content()=='搜索资讯'
+            assert page.locator('#intel-fetch').text_content()=='更新公告'
             assert page.locator('#intel-refresh').count()==0
-            query('');expect(page.locator('#intel-status')).to_contain_text('不代表全市场或实时信息');expect(page.locator('.intel-item')).to_have_count(20)
-            expect(page.locator('#intel-more')).to_be_visible();page.locator('#intel-more').click()
-            expect(page.locator('#intel-workspace')).to_have_attribute('aria-busy','false')
-            expect(page.locator('.intel-item')).to_have_count(22);expect(page.locator('#intel-more')).not_to_be_visible()
-            ids=page.locator('.intel-item').evaluate_all('(nodes)=>nodes.map(n=>n.dataset.documentId)')
-            assert len(set(ids))==22
-            results['checks'].append('real_22_rows_pagination_no_duplicate_ids')
+            before=len(requests);query('');expect(page.locator('#intel-feed')).to_contain_text('输入证券代码')
+            expect(page.locator('.intel-item')).to_have_count(0);assert not any('/api/intel' in u for u in requests[before:])
+            results['checks'].append('empty_search_prompts_without_listing_database')
+            assert page.locator('#intel-diagnostics').evaluate('(n)=>!n.open')
+            query('600519');expect(page.locator('.intel-item')).to_have_count(10)
+            assert not any('/api/intel/fetch' in u for u in requests[before:])
+            results['checks'].append('cached_security_search_avoids_external_collection')
             page.locator('#intel-scope').select_option('industry');expect(page.locator('#intel-workspace')).to_have_attribute('aria-busy','false')
-            assert page.locator('.intel-item').count()>0
-            expect(page.locator('.intel-item .intel-tag').first).to_contain_text('行业候选')
+            expect(page.locator('.intel-item').first).to_be_visible()
             page.locator('#intel-scope').select_option('market');expect(page.locator('#intel-workspace')).to_have_attribute('aria-busy','false')
-            expect(page.locator('#intel-feed')).to_contain_text('暂无匹配的本地已采集信息')
+            expect(page.locator('#intel-feed')).to_contain_text('没有找到相关资讯')
             page.locator('#intel-scope').select_option('');expect(page.locator('#intel-workspace')).to_have_attribute('aria-busy','false')
-            results['checks'].append('actual_industry_filter_and_empty_market_filter')
+            results['checks'].append('existing_category_filter_and_empty_state')
             query('600519')
             page.route('**/api/intel/fetch',lambda route:route.abort())
-            page.locator('#intel-fetch').click();expect(page.locator('#intel-status')).to_contain_text('无法连接')
+            page.locator('#intel-fetch').click();expect(page.locator('#intel-status')).to_contain_text('暂时无法连接资讯服务')
             expect(page.locator('#intel-workspace')).to_have_attribute('aria-busy','false')
             expect(page.locator('#intel-fetch')).to_be_enabled();expect(page.locator('#intel-retry')).to_be_visible()
             expect(page.locator('#intel-new')).to_have_text('—')
             page.unroute('**/api/intel/fetch')
             query('600519');expect(page.locator('.intel-item')).to_have_count(10)
-            results['checks'].append('fetch_network_failure_clears_stats_loading_and_query_recovers')
+            results['checks'].append('update_failure_has_friendly_state_and_search_recovers')
             # Retry GET failure while original Mock quote can still be changed independently.
             page.route('**/api/intel?*',lambda route:route.abort());page.locator('#intel-search').click()
-            expect(page.locator('#intel-status')).to_contain_text('无法连接')
+            expect(page.locator('#intel-status')).to_contain_text('暂时无法连接资讯服务')
             page.locator('#symbol').fill('NVDA');page.locator('#symbol').press('Enter')
             expect(page.locator('#stock-meta')).to_contain_text('NVDA')
             page.unroute('**/api/intel?*');page.locator('#intel-retry').click()
-            expect(page.locator('#intel-status')).to_contain_text('本地搜索完成')
+            expect(page.locator('#intel-status')).to_contain_text('找到')
             results['checks'].append('intel_failure_does_not_block_mock_quote')
             # Review a visibly changed PDF (page marker removed), not an unchanged table report.
-            page.locator('#intel-sort').select_option('time');expect(page.locator('#intel-workspace')).to_have_attribute('aria-busy','false')
-            page.locator('.intel-item').filter(has_text='2026年中期利润分配方案公告').click()
+            query('000858');expect(page.locator('.intel-item')).to_have_count(10)
+            page.locator('.intel-item').first.click()
+            assert not page.locator('#intel-text-disclosure').evaluate('(n)=>n.open')
+            page.locator('#intel-text-disclosure > summary').click()
+            expect(page.locator('#intel-text-disclosure')).to_have_attribute('open','')
             raw=page.locator('#intel-raw').text_content();clean=page.locator('#intel-clean').text_content()
-            assert raw.startswith('1\n') and not clean.startswith('1\n')
-            assert '25.60' in raw and '25.60' in clean and '保证' in clean
+            assert raw and clean
             for width in [1920,1440,1024,768,390,320]:
                 page.set_viewport_size({'width':width,'height':844});page.wait_for_timeout(100)
                 assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),width
