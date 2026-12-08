@@ -93,3 +93,9 @@ Codex 打开项目后优先运行本地服务与 Playwright，修复实际 UI/�
 实测5173 GET健康200、POST采集501，直连8000同一无效空query为422且无外部采集；文档已明确完整入口用8000，代理代码未修。历史专项验收工具需要未公开存档，新clone应执行README空库实时CP流程；不能为让脚本通过而提交受限正文。`npm --prefix frontend run check`本轮4模块通过。
 
 基线71追踪文件无私有路径/PDF/数据库/venv/env；所有本地refs的115个唯一可达blob做路径及常见密钥规则扫描，无匹配，不代表穷尽或远端审计。历史后端19、CP3 26及本轮14个原响应记录的SHA256与存档匹配。审查日志、依赖解析、真实原件、SQLite和截图均在忽略目录`.run/release-review/20261207T151209932263Z/`。API无认证、正文授权未确认、学校出口/路径/离线依赖/常驻未知，部署和回滚只形成预案，没有执行。
+
+## 2026-12-08：试玩反馈后的搜索/实时获取文案调整
+
+按用户范围仅调整场外信息UI：按钮命名为“搜索”和“实时获取”，移除冗余刷新按钮；空输入搜索仍展示本地全库分页总览，清楚提示当前本地筛选范围不是全市场实时信息；未采集代码搜索为空时提示可用“实时获取”。未修改后端或行情UI。`tests/intel_e2e.py`和`tests/intel_ui_states.py`同步状态文案并检查按钮/范围提示。
+
+实际验证：`python -m pytest backend/tests research/juflow/test_intel_pipeline.py -q`为46 passed、1既有弃用警告；`npm --prefix frontend run check`通过；`python tests/e2e.py http://127.0.0.1:8000`原行情Playwright回归通过；`python tests/intel_ui_states.py .run/cp3/20261207T145151735070Z`通过6组，未进行外部采集；手动浏览器核对空查询提示、未采集601318空结果及采集入口、新采集宁德时代3条展示，通过且pageerror0。视觉基线hero/market分别0/633600与0/1598400像素差。测试运行时不需要业务源码以外的新数据源。

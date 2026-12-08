@@ -92,7 +92,10 @@ def run():
                 page.locator('#intel-query').fill(value)
                 page.locator('#intel-search').click()
                 expect(page.locator('#intel-workspace')).to_have_attribute('aria-busy','false',timeout=30000)
-                expect(page.locator('#intel-status')).to_contain_text('查询完成')
+                expect(page.locator('#intel-status')).to_contain_text('本地已采集信息总览' if not value else '本地搜索完成')
+            assert page.locator('#intel-search').text_content()=='搜索'
+            assert page.locator('#intel-fetch').text_content()=='实时获取'
+            assert page.locator('#intel-refresh').count()==0
             page.goto(base)
             expect(page.locator('#stock-meta')).to_contain_text('AAPL')
             page.locator('nav a[href="#intel"]').click()
@@ -131,7 +134,7 @@ def run():
             check('same_live_batch_second_new_0_duplicate_10_and_text_modes')
             query('贵州茅台');expect(page.locator('.intel-item')).to_have_count(10)
             query('利润分配');assert page.locator('.intel-item').count()>=1
-            page.locator('#intel-scope').select_option('stock');expect(page.locator('#intel-status')).to_contain_text('查询完成')
+            page.locator('#intel-scope').select_option('stock');expect(page.locator('#intel-status')).to_contain_text('本地搜索完成')
             expect(page.locator('.intel-item .intel-tag').first).to_contain_text('个股候选')
             page.locator('#intel-sort').select_option('time_asc');expect(page.locator('#intel-workspace')).to_have_attribute('aria-busy','false')
             # Check real backend ordering rather than guessing formatted locale strings.
@@ -160,13 +163,13 @@ def run():
             expect(page.locator('#intel-feed')).to_contain_text('暂无匹配')
             # Deliberate network failure, not fabricated financial content.
             page.route('**/api/intel?*',lambda route:route.abort())
-            page.locator('#intel-refresh').click()
+            page.locator('#intel-search').click()
             expect(page.locator('#intel-status')).to_contain_text('无法连接')
             expect(page.locator('#intel-workspace')).to_have_attribute('aria-busy','false')
             expect(page.locator('#intel-retry')).to_be_visible()
             expect(page.locator('#intel-fetch')).to_be_enabled()
             page.unroute('**/api/intel?*')
-            page.locator('#intel-retry').click();expect(page.locator('#intel-status')).to_contain_text('查询完成')
+            page.locator('#intel-retry').click();expect(page.locator('#intel-status')).to_contain_text('本地搜索完成')
             check('empty_query_results_network_failure_not_stuck_retry_recovers')
             page.locator('#intel-query').fill('五粮液')
             with page.expect_response(lambda r:'/api/intel/fetch' in r.url and r.request.method=='POST',timeout=240000) as response:

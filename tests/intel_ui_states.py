@@ -74,8 +74,11 @@ def run():
             def query(value):
                 page.locator('#intel-query').fill(value);page.locator('#intel-search').click()
                 expect(page.locator('#intel-workspace')).to_have_attribute('aria-busy','false',timeout=20000)
-                expect(page.locator('#intel-status')).to_contain_text('查询完成')
-            query('');expect(page.locator('.intel-item')).to_have_count(20)
+                expect(page.locator('#intel-status')).to_contain_text('本地已采集信息总览' if not value else '本地搜索完成')
+            assert page.locator('#intel-search').text_content()=='搜索'
+            assert page.locator('#intel-fetch').text_content()=='实时获取'
+            assert page.locator('#intel-refresh').count()==0
+            query('');expect(page.locator('#intel-status')).to_contain_text('不代表全市场或实时信息');expect(page.locator('.intel-item')).to_have_count(20)
             expect(page.locator('#intel-more')).to_be_visible();page.locator('#intel-more').click()
             expect(page.locator('#intel-workspace')).to_have_attribute('aria-busy','false')
             expect(page.locator('.intel-item')).to_have_count(22);expect(page.locator('#intel-more')).not_to_be_visible()
@@ -86,7 +89,7 @@ def run():
             assert page.locator('.intel-item').count()>0
             expect(page.locator('.intel-item .intel-tag').first).to_contain_text('行业候选')
             page.locator('#intel-scope').select_option('market');expect(page.locator('#intel-workspace')).to_have_attribute('aria-busy','false')
-            expect(page.locator('#intel-feed')).to_contain_text('暂无匹配')
+            expect(page.locator('#intel-feed')).to_contain_text('暂无匹配的本地已采集信息')
             page.locator('#intel-scope').select_option('');expect(page.locator('#intel-workspace')).to_have_attribute('aria-busy','false')
             results['checks'].append('actual_industry_filter_and_empty_market_filter')
             query('600519')
@@ -99,12 +102,12 @@ def run():
             query('600519');expect(page.locator('.intel-item')).to_have_count(10)
             results['checks'].append('fetch_network_failure_clears_stats_loading_and_query_recovers')
             # Retry GET failure while original Mock quote can still be changed independently.
-            page.route('**/api/intel?*',lambda route:route.abort());page.locator('#intel-refresh').click()
+            page.route('**/api/intel?*',lambda route:route.abort());page.locator('#intel-search').click()
             expect(page.locator('#intel-status')).to_contain_text('无法连接')
             page.locator('#symbol').fill('NVDA');page.locator('#symbol').press('Enter')
             expect(page.locator('#stock-meta')).to_contain_text('NVDA')
             page.unroute('**/api/intel?*');page.locator('#intel-retry').click()
-            expect(page.locator('#intel-status')).to_contain_text('查询完成')
+            expect(page.locator('#intel-status')).to_contain_text('本地搜索完成')
             results['checks'].append('intel_failure_does_not_block_mock_quote')
             # Review a visibly changed PDF (page marker removed), not an unchanged table report.
             page.locator('#intel-sort').select_option('time');expect(page.locator('#intel-workspace')).to_have_attribute('aria-busy','false')
