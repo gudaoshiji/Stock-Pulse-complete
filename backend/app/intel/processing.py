@@ -15,10 +15,54 @@ from bs4 import BeautifulSoup
 SHANGHAI = timezone(timedelta(hours=8))
 
 
+_EXCHANGE_HINTS = {
+    'SH': 'SSE', 'SSE': 'SSE', 'SZ': 'SZSE', 'SZSE': 'SZSE',
+    'BJ': 'BSE', 'BSE': 'BSE', 'NEEQ': 'NEEQ', 'HK': 'HKEX', 'HKEX': 'HKEX',
+}
+
+
+def parse_security_query(value: str) -> tuple[str, str | None]:
+    """Preserve a market-qualified symbol as (zero-padded source code, exchange hint)."""
+    original = value.strip().upper()
+    match = re.fullmatch(r'(?:(SH|SSE|SZ|SZSE|BJ|BSE|NEEQ|HK|HKEX))?(\d{1,7})(?:\.(SH|SSE|SZ|SZSE|BJ|BSE|NEEQ|HK|HKEX))?', original)
+    if not match:
+        return value.strip(), None
+    prefix, code, suffix = match.groups()
+    if prefix and suffix and _EXCHANGE_HINTS[prefix] != _EXCHANGE_HINTS[suffix]:
+        raise ValueError('证券代码前后交易所标识不一致')
+    hint = _EXCHANGE_HINTS.get(prefix or suffix)
+    if hint == 'HKEX':
+        if len(code)>5:
+            raise ValueError('港股代码最多5位')
+        code=code.zfill(5)
+    return code, hint
+
+
 def normalize_code(value: str) -> str:
-    original = value.strip()
-    match = re.fullmatch(r'(?:(?:SH|SZ|BJ))?(\d{6})(?:\.(?:SH|SZ|BJ))?', original.upper())
-    return match[1] if match else original
+    code, _ = parse_security_query(value)
+    return code
+
+
+def identify_security(stock_code: str, category: str = '', org_id: str = '', source: str = '') -> tuple[str, str, str]:
+    """Return (market, exchange, security_id) from observed CNINFO fields and codes."""
+    code = stock_code.strip()
+    if category == '港股' or (re.fullmatch(r'\d{4,5}', code) and category != 'A股'):
+        market, exchange = 'HK', 'HKEX'
+    elif code.startswith('92'):
+        market, exchange = 'CN_A', 'BSE'
+    elif code.startswith(('43', '83', '87')) or (org_id.startswith('990') and code.startswith(('4', '8'))):
+        market, exchange = 'CN_NEEQ', 'NEEQ'
+    elif code.startswith(('60', '68')):
+        market, exchange = 'CN_A', 'SSE'
+    elif code.startswith(('00', '30')):
+        market, exchange = 'CN_A', 'SZSE'
+    elif org_id.lower().startswith('gshk'):
+        market, exchange = 'HK', 'HKEX'
+    elif code:
+        market, exchange = 'CN_A', 'UNKNOWN'
+    else:
+        return '', '', ''
+    return market, exchange, f'{market}:{exchange}:{code}'
 
 
 def quality_status(text: str) -> str:
@@ -85,18 +129,20 @@ def normalize_time(raw, epoch_ms=False) -> tuple[str | None, str, str | None]:
         return None, 'unknown', None
 
 
-def content_hash(stock_code: str, title: str, text: str) -> str:
+def content_hash(stock_code: str, title: str, text: str, security_id: str = '', source: str = '') -> str:
     # Body is part of identity; no fetched_at, no lossy number/punctuation normalization.
-    data = [normalize_code(stock_code), re.sub(r'\s+', ' ', title).strip(), re.sub(r'\s+', ' ', text).strip()]
+    data = [security_id or normalize_code(stock_code), source if not stock_code else '',
+            re.sub(r'\s+', ' ', title).strip(), re.sub(r'\s+', ' ', text).strip()]
     return hashlib.sha256(json.dumps(data, ensure_ascii=False, separators=(',', ':')).encode()).hexdigest()
 
 
-def classify(title: str, text: str, stock_code='', company_name='', raw_html='') -> list[dict]:
+def classify(title: str, text: str, stock_code='', company_name='', raw_html='', security_id='', market='', exchange='') -> list[dict]:
     """Reuse fb965b3's small mention rules; labels describe candidates, not impact."""
     labels = []
     if stock_code:
-        labels.append({'scope': 'stock', 'target': normalize_code(stock_code), 'status': 'source_declared',
-                       'basis': 'source_security_metadata', 'evidence': {'field': 'stock_code', 'text': stock_code}})
+        labels.append({'scope': 'stock', 'target': security_id or normalize_code(stock_code), 'status': 'source_declared',
+                       'basis': 'source_security_metadata', 'evidence': {'field': 'stock_code', 'text': stock_code,
+                       'market': market, 'exchange': exchange, 'security_id': security_id}})
     rules = {'market': {'CN_A': ['大盘', 'A股市场', '上证指数', '沪深300', '市场情绪', '市场5000']},
              'industry': {'agriculture_livestock': ['猪价', '生猪', '养殖'],
                           'artificial_intelligence': ['人工智能', 'MiniMax'], 'semiconductors': ['半导体', '芯片'],

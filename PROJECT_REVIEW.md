@@ -99,3 +99,13 @@ Codex 打开项目后优先运行本地服务与 Playwright，修复实际 UI/�
 按用户范围仅调整场外信息UI：按钮命名为“搜索”和“实时获取”，移除冗余刷新按钮；空输入搜索仍展示本地全库分页总览，清楚提示当前本地筛选范围不是全市场实时信息；未采集代码搜索为空时提示可用“实时获取”。未修改后端或行情UI。`tests/intel_e2e.py`和`tests/intel_ui_states.py`同步状态文案并检查按钮/范围提示。
 
 实际验证：`python -m pytest backend/tests research/juflow/test_intel_pipeline.py -q`为46 passed、1既有弃用警告；`npm --prefix frontend run check`通过；`python tests/e2e.py http://127.0.0.1:8000`原行情Playwright回归通过；`python tests/intel_ui_states.py .run/cp3/20261207T145151735070Z`通过6组，未进行外部采集；手动浏览器核对空查询提示、未采集601318空结果及采集入口、新采集宁德时代3条展示，通过且pageerror0。视觉基线hero/market分别0/633600与0/1598400像素差。测试运行时不需要业务源码以外的新数据源。
+
+## 2026-12-08：巨潮多市场与数据库安全迁移
+
+启动前先把未提交的试玩交互改动保存到`ebe2fe2`，原试玩SQLite33条、CP3 SQLite22条用backup API另存忽略目录；两份原文件SHA复核未变。市场扩展以`MARKET_EXPANSION_ACCEPTANCE.md`为准。
+
+实际代码将市场身份贯穿Security/IntelContent、CNINFO解析、历史码别名、market-aware哈希/来源主键/观测/标签、SQLite自动备份迁移、API market参数和前端筛选。`SH600519`、`SZ002594`、`BJ920002`、`00700.HK`真实首批各取2条并按公司名复抓为0新增/2重复；诺思兰德430047真实公告secCode为920047，同组织ID且公告ID一致，按当前BSE身份归一并保留430047别名。来源列表真实PDF抽取和清洗成功；比亚迪2条之一质量门低质，raw保留/clean为空。当前空库正式API E2E首批10条，新10/重复0；后续页面主动获取在数据库已有相同批次时新增0/重复10、失败8（低质量正文状态），UI展示和市场标识通过。
+
+**新三板边界**：额外探测多组83/87/43旧码，公告`secCode`均映射到920xxx北交所代码，CNINFO的`neeq/third`参数为0；当前独立`CN_NEEQ`真实入库为0。系统支持已验证历史码到现行BSE身份的安全解析及别名查询，但不宣称已验证当前新三板公告覆盖。没有为弥补来源空缺接入其他网站。
+
+数据库迁移实测用旧库副本、逐行比较id/代码/标题/raw/clean一致、SQLite完整性ok、自动bak存在；原文件不变。`python -m pytest backend/tests research/juflow/test_intel_pipeline.py -q`为50 passed（1既有弃用警告）；前端4模块语法通过；`tests/intel_ui_states.py`6组通过，原行情`tests/e2e.py`通过，市场E2E浏览器错误0。原始正文/PDF只留在.gitignore目录并有本机截图，不随提交。

@@ -8,7 +8,7 @@ from pypdf import PdfReader
 from .adapter import CNINFOAdapter, SourceAdapter
 from .cleaner import classify_announcement
 from .models import IntelContent
-from .processing import clean_content, classify, normalize_code, normalize_time, quality_status
+from .processing import clean_content, classify, identify_security, normalize_code, normalize_time, quality_status
 from .content_store import ContentStore
 from .store import AnnouncementStore
 
@@ -37,11 +37,18 @@ class IntelService:
             # Persist a bounded status, not exception contents that may include external data.
             return "", f"parse_error:{type(exc).__name__}"
 
-    def fetch(self, query: str, limit: int = 10, refresh: bool = False) -> dict:
-        security = self.adapter.resolve_security(normalize_code(query))
+    def fetch(self, query: str, limit: int = 10, refresh: bool = False, market: str = '') -> dict:
+        security = self.adapter.resolve_security(query, market) if market else self.adapter.resolve_security(query)
+        identity=identify_security(security.stock_code,'港股' if security.exchange=='HKEX' else 'A股',security.org_id,self.adapter.source)
+        market_value=security.market or identity[0]
+        exchange_value=security.exchange or identity[1]
+        security_id=security.security_id or identity[2]
+        aliases=set(security.aliases or (security.stock_code,))
         metadata = self.adapter.list_announcements(security, limit=limit)
         result = {"query": query, "stock_code": security.stock_code, "company_name": security.company_name,
-                  "source": self.adapter.source, "total": len(metadata), "new": 0, "duplicate": 0, "failed": 0,
+                  "source": self.adapter.source, "market": market_value, "exchange": exchange_value,
+                  "security_id": security_id, "security_aliases": sorted(aliases),
+                  "total": len(metadata), "new": 0, "duplicate": 0, "failed": 0,
                   "items": []}
         for record in metadata:
             if not isinstance(record, dict):
@@ -51,11 +58,12 @@ class IntelService:
             announcement_id = str(record.get("announcementId") or "").strip()
             title = clean_content(str(record.get("announcementTitle") or ''), 'html')[0]
             relative = str(record.get("adjunctUrl") or "").strip()
-            if not announcement_id or not title or not relative or (record.get('secCode') and record['secCode'] != security.stock_code):
+            source_code=str(record.get('secCode') or security.stock_code)
+            if not announcement_id or not title or not relative or source_code not in aliases:
                 result["failed"] += 1
                 result["items"].append({"announcement_id": announcement_id, "status": "invalid_metadata"})
                 continue
-            existing = self.store.get(self.adapter.source, announcement_id)
+            existing = self.store.get(self.adapter.source, announcement_id, security_id)
             stable_meta = {key: record.get(key) for key in ('announcementId', 'announcementTitle', 'announcementTime', 'adjunctUrl', 'adjunctSize', 'adjunctType', 'secCode')}
             meta_hash = hashlib.sha256(json.dumps(stable_meta, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
             if existing and not refresh and existing['metadata_hash'] == meta_hash and existing['parse_status'] in ('extracted', 'low_quality', 'empty_text'):
@@ -89,7 +97,11 @@ class IntelService:
                 fetched_at=utc_now(),
                 parse_status=parse_status,
                 cleaning_actions=actions, metadata_hash=meta_hash,
-                labels=classify(title, clean_text, security.stock_code, security.company_name),
+                labels=classify(title, clean_text, security.stock_code, security.company_name,
+                                security_id=security_id,market=market_value,exchange=exchange_value),
+                market=market_value, exchange=exchange_value, security_id=security_id,
+                security_aliases=sorted(aliases),
+                security_alias_exchanges=dict(security.alias_exchanges or {}),
             )
             inserted, doc_id = self.store.ingest(item)
             if inserted:

@@ -30,6 +30,7 @@ class FetchRequest(BaseModel):
     source: Literal['cninfo', 'juflow'] = 'cninfo'
     url: str = Field(default='', max_length=2048)
     refresh: bool = False
+    market: Literal['', 'CN_A', 'CN_NEEQ', 'HK'] = ''
 
 
 @router.post("/fetch")
@@ -38,7 +39,7 @@ def fetch(request: FetchRequest):
         raise HTTPException(409, '已有采集任务运行中，请稍后重试')
     try:
         if request.source == 'cninfo':
-            return service.fetch(request.query, request.limit, request.refresh)
+            return service.fetch(request.query, request.limit, request.refresh, request.market)
         item = asyncio.run(JuFlowPageAdapter(request.url).fetch_content())
         inserted, doc_id = service.store.ingest(item)
         return {'source': item.source, 'query': request.query, 'total': 1, 'new': int(inserted),
@@ -64,9 +65,10 @@ def query_announcements(
     scope: Literal['', 'market', 'industry', 'stock'] = '',
     target: str = Query('', max_length=64),
     sort: Literal['time', 'time_asc'] = 'time',
+    market: Literal['', 'CN_A', 'CN_NEEQ', 'HK'] = '',
 ):
     if target and not scope:
         raise HTTPException(422, 'target 需要同时提供 scope')
     rows, total = service.store.query(query=query.strip(), source=source.strip(), limit=limit, offset=offset,
-                                    scope=scope, target=normalize_code(target), sort=sort)
+                                    scope=scope, target=target.strip(), sort=sort, market=market)
     return {"total": total, "limit": limit, "offset": offset, "items": rows}

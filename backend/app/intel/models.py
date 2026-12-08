@@ -7,6 +7,12 @@ class Security:
     company_name: str
     org_id: str
     column: str
+    market: str = 'CN_A'
+    exchange: str = 'UNKNOWN'
+    security_id: str = ''
+    aliases: tuple[str, ...] = ()
+    query_alias: str = ''
+    alias_exchanges: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -49,3 +55,8 @@ class IntelContent:
     labels: list[dict] = field(default_factory=list)
     cleaning_actions: list[dict] = field(default_factory=list)
     metadata_hash: str = ''
+    market: str = ''
+    exchange: str = ''
+    security_id: str = ''
+    security_aliases: list[str] = field(default_factory=list)
+    security_alias_exchanges: dict[str, str] = field(default_factory=dict)

@@ -5,10 +5,12 @@ const node=(tag,cls,text)=>{const el=document.createElement(tag);if(cls)el.class
 const state={items:[],total:0,selected:null,query:'',view:'compare',busy:false,retry:null};
 const scopeNames={market:'大盘',industry:'行业',stock:'个股'};
 const targetNames={CN_A:'A 股市场',agriculture_livestock:'养殖',artificial_intelligence:'人工智能',semiconductors:'半导体',liquor:'白酒',battery:'电池'};
+const marketNames={CN_A:'沪深北 A 股',CN_NEEQ:'新三板',HK:'港股'};
+const exchangeNames={SSE:'上交所',SZSE:'深交所',BSE:'北交所',NEEQ:'新三板',HKEX:'港交所',UNKNOWN:'交易所待确认'};
 function message(text,error=false){$('intel-status').textContent=text;$('intel-status').classList.toggle('is-error',error);}
 function busy(value,action=''){
   state.busy=value;
-  for(const id of ['intel-query','intel-search','intel-fetch','intel-source','intel-scope','intel-sort','intel-more','intel-retry'])$(id).disabled=value;
+  for(const id of ['intel-query','intel-search','intel-fetch','intel-market','intel-source','intel-scope','intel-sort','intel-more','intel-retry'])$(id).disabled=value;
   $('intel-workspace').setAttribute('aria-busy',String(value));
   $('intel-fetch').textContent=value&&action==='fetch'?'获取中…':'实时获取';
   $('intel-search').textContent=value&&action!=='fetch'?'搜索中…':'搜索';
@@ -24,7 +26,12 @@ function timeText(item){
   return `${new Intl.DateTimeFormat('zh-CN',options).format(date)}（北京时间）`;
 }
 function labels(item){
-  return (item.labels||[]).map(label=>node('span','intel-tag',`${scopeNames[label.scope]||label.scope}候选 · ${targetNames[label.target]||label.target.replace(/^name:/,'')}`));
+  return (item.labels||[]).map(label=>{
+    const target=label.scope==='stock'&&label.target===item.security_id
+      ?`${exchangeNames[item.exchange]||item.exchange} ${item.stock_code}`
+      :targetNames[label.target]||label.target.replace(/^name:/,'');
+    return node('span','intel-tag',`${scopeNames[label.scope]||label.scope}候选 · ${target}`);
+  });
 }
 function safeURL(value){
   try{const url=new URL(value);if(url.protocol==='https:'&&!url.username&&!url.password)return url.href;}catch{}
@@ -35,7 +42,7 @@ function renderDetail(){
   const item=state.items.find(x=>x.id===state.selected),root=$('intel-detail');
   if(!item){root.replaceChildren(placeholder('选择一条信息','查询后可查看原始与清洗文本对照。'));return;}
   const header=node('header','intel-detail-heading');
-  header.append(node('p','intel-detail-kicker',`${item.stock_code||'未确认证券代码'}${item.company_name?' · '+item.company_name:''}`),node('h3','',item.title));
+  header.append(node('p','intel-detail-kicker',`${marketNames[item.market]||'市场待确认'} · ${exchangeNames[item.exchange]||item.exchange||'交易所待确认'} · ${item.stock_code||'未确认证券代码'}${item.company_name?' · '+item.company_name:''}`),node('h3','',item.title));
   const meta=node('p','intel-detail-meta',`${item.source} · ${timeText(item)}`);header.append(meta);
   const tags=node('div','intel-tags');tags.append(...labels(item));header.append(tags);
   const url=safeURL(item.url);
@@ -60,17 +67,17 @@ function renderDetail(){
   }
   body.append(texts);
   const evidence=node('details','intel-evidence');evidence.append(node('summary','','来源时间与候选标签依据'));
-  const facts=node('p','',`来源原始时间：${item.published_raw||'未提供'}；精度：${item.time_precision||'未知'}；时区依据：${item.time_zone||'未提供'}；抓取时间：${item.fetched_at||'未知'}。`);
+  const facts=node('p','',`统一证券标识：${item.security_id||'未关联'}；历史/输入代码别名：${(item.security_aliases||[]).join('、')||'无'}；来源原始时间：${item.published_raw||'未提供'}；精度：${item.time_precision||'未知'}；时区依据：${item.time_zone||'未提供'}；抓取时间：${item.fetched_at||'未知'}。`);
   evidence.append(facts,node('pre','',JSON.stringify(item.labels||[],null,2)));body.append(evidence);
   root.replaceChildren(header,body);
 }
 function renderList(){
-  $('intel-count').textContent=state.query?`“${state.query}” · 本地已采集 ${state.total} 条，当前显示 ${state.items.length} 条`:`本地已采集总览 · 当前筛选范围 ${state.total} 条，显示 ${state.items.length} 条（非全市场实时数据）`;
+  $('intel-count').textContent=state.query?`“${state.query}” · 本地已采集 ${state.total} 条，当前显示 ${state.items.length} 条`:`本地已采集总览 · ${marketNames[$('intel-market').value]||'全部市场'} ${state.total} 条，显示 ${state.items.length} 条（非全市场实时数据）`;
   const list=$('intel-feed');
   if(!state.items.length){list.replaceChildren(node('li','intel-empty',state.query?'暂无匹配的已采集信息。输入股票代码或公司名称后点击“实时获取”，可从巨潮公告源获取。':'暂无匹配的本地已采集信息。输入代码或公司名称后点击“实时获取”，获取结果将显示在这里。'));}
   else list.replaceChildren(...state.items.map(item=>{
     const li=node('li',''),b=node('button','intel-item');b.type='button';b.dataset.documentId=item.id;b.setAttribute('aria-pressed',String(item.id===state.selected));
-    b.append(node('strong','',item.title));const meta=node('span','intel-item-meta');meta.append(node('span','',item.source),node('span','',timeText(item)));b.append(meta);
+    b.append(node('strong','',item.title));const meta=node('span','intel-item-meta');meta.append(node('span','',`${marketNames[item.market]||'市场待确认'} · ${exchangeNames[item.exchange]||item.exchange||'交易所待确认'}`),node('span','',`${item.stock_code||'未确认证券代码'}${item.company_name?' · '+item.company_name:''}`),node('span','',`${item.source} · ${timeText(item)}`));b.append(meta);
     const tags=node('span','intel-tags');tags.append(...labels(item).slice(0,3));if((item.labels||[]).length>3)tags.append(node('span','intel-tag',`另 ${(item.labels||[]).length-3} 个候选`));b.append(tags);
     if(item.parse_status!=='extracted')b.append(node('span','intel-item-warning',item.parse_status==='low_quality'?'低质量正文 · 请核对原文':'正文不可用 · 请核对原文'));
     b.onclick=()=>{state.selected=item.id;renderList();renderDetail();};li.append(b);return li;
@@ -79,10 +86,10 @@ function renderList(){
 }
 function setStats(result){
   for(const name of ['total','new','duplicate','failed'])$(`intel-${name}`).textContent=result?String(result[name]):'—';
-  $('intel-stat-context').textContent=result?`最近一次获取 · ${result.company_name||result.source} ${result.stock_code||''}`:'最近一次获取 · 获取失败，未得到统计';
+  $('intel-stat-context').textContent=result?`最近一次获取 · ${marketNames[result.market]||result.market||''} ${exchangeNames[result.exchange]||result.exchange||''} · ${result.company_name||result.source} ${result.stock_code||''}`:'最近一次获取 · 获取失败，未得到统计';
 }
 async function list(query,append=false){
-  const result=await intelApi.list({query,source:$('intel-source').value,scope:$('intel-scope').value,sort:$('intel-sort').value,limit:'20',offset:String(append?state.items.length:0)});
+  const result=await intelApi.list({query,market:$('intel-market').value,source:$('intel-source').value,scope:$('intel-scope').value,sort:$('intel-sort').value,limit:'20',offset:String(append?state.items.length:0)});
   if(!Array.isArray(result.items)||!Number.isInteger(result.total))throw new Error('信息接口返回格式不正确');
   state.query=query;state.total=result.total;
   if(append){const known=new Set(state.items.map(x=>x.id));state.items.push(...result.items.filter(x=>!known.has(x.id)));}
@@ -102,8 +109,8 @@ async function run(action='query'){
   try{
     let effective=append?state.query:query;
     if(action==='fetch'){
-      obtained=await intelApi.fetch(query);setStats(obtained);effective=obtained.stock_code||query;
-      $('intel-source').value='all';$('intel-scope').value='';
+      obtained=await intelApi.fetch(query,$('intel-market').value);setStats(obtained);effective=obtained.stock_code||query;
+      $('intel-market').value=obtained.market||'';$('intel-source').value='all';$('intel-scope').value='';
     }
     await list(effective,append);
     if(obtained)message(`实时获取完成：获取 ${obtained.total}，新增 ${obtained.new}，重复 ${obtained.duplicate}，失败 ${obtained.failed}。${obtained.failed?'失败条目的状态已保留，请核对原文。':''}`,obtained.failed>0);
@@ -122,5 +129,5 @@ export function initIntel(){
   $('intel-form').addEventListener('submit',event=>{event.preventDefault();run('query');});
   $('intel-fetch').onclick=()=>run('fetch');
   $('intel-more').onclick=()=>run('more');$('intel-retry').onclick=()=>run(state.retry||'query');
-  for(const id of ['intel-source','intel-scope','intel-sort'])$(id).onchange=()=>run('query');
+  for(const id of ['intel-market','intel-source','intel-scope','intel-sort'])$(id).onchange=()=>run('query');
 }

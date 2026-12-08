@@ -1,5 +1,6 @@
 """Deterministic fixtures test behavior, not external source availability."""
 import asyncio
+import json
 import sqlite3
 from dataclasses import replace
 
@@ -10,7 +11,7 @@ from backend.app.intel.adapter import CNINFOAdapter
 from backend.app.intel.content_store import ContentStore
 from backend.app.intel.juflow_adapter import JuFlowPageAdapter
 from backend.app.intel.models import IntelContent
-from backend.app.intel.processing import (classify, clean_content, normalize_code, normalize_time, quality_status)
+from backend.app.intel.processing import (classify, clean_content, identify_security, normalize_code, normalize_time, parse_security_query, quality_status)
 from backend.app.main import app
 from backend.app.intel import api as intel_api
 
@@ -94,8 +95,114 @@ def test_sqlite_unique_constraints_and_legacy_preservation(tmp_path):
         assert conn.execute('SELECT raw_text FROM announcements').fetchone()[0] == 'raw'
         assert conn.execute('SELECT raw_content FROM intel_documents').fetchone()[0] == 'raw'
         with pytest.raises(sqlite3.IntegrityError):
-            conn.execute("INSERT INTO intel_source_items VALUES ('fixture','old',1,'')")
-        assert any(row['unique'] for row in conn.execute('PRAGMA index_list(intel_documents)'))
+            conn.execute("INSERT INTO intel_source_items(source,source_item_id,security_id,document_id,metadata_hash) VALUES ('fixture','old','CN_A:SSE:600519',1,'')")
+
+
+def test_market_identity_prevents_cross_exchange_dedupe_and_keeps_code_aliases(tmp_path):
+    store=ContentStore(tmp_path/'markets.sqlite3')
+    common=dict(source_item_id='same-source-id',stock_code='00700',company_name='同码测试',source='CNINFO',
+                title='同标题',raw_content='正文',clean_content='正文',url='https://example.invalid/a.pdf',
+                published_at='2026-12-01',fetched_at='2026-12-08',parse_status='extracted')
+    hk=IntelContent(**common,market='HK',exchange='HKEX',security_id='HK:HKEX:00700',security_aliases=['00700.HK'],security_alias_exchanges={'00700':'HKEX','00700.HK':'HKEX'})
+    mainland=IntelContent(**common,market='CN_A',exchange='SSE',security_id='CN_A:SSE:00700',security_aliases=['SH00700'])
+    assert store.ingest(hk)[0]
+    assert store.ingest(mainland)[0]
+    assert store.query('00700')[1]==2
+    assert store.query('00700.HK')[1]==1
+    assert store.query('00700.HK',market='HK')[1]==1
+    assert store.query('00700',market='HK')[1]==1
+    assert store.query('00700',market='CN_A')[1]==1
+    with store.connect() as conn:
+        assert conn.execute('SELECT count(*) FROM intel_source_items').fetchone()[0]==2
+        assert conn.execute('SELECT count(*) FROM intel_observations').fetchone()[0]==2
+
+
+def test_market_migration_preserves_old_database_rows_and_makes_backup(tmp_path):
+    import hashlib
+    path=tmp_path/'legacy-market.sqlite3'
+    with sqlite3.connect(path) as conn:
+        conn.executescript('''
+          CREATE TABLE intel_documents(id INTEGER PRIMARY KEY,content_hash TEXT NOT NULL UNIQUE,stock_code TEXT NOT NULL,
+            company_name TEXT NOT NULL,title TEXT NOT NULL,source TEXT NOT NULL,raw_content TEXT NOT NULL,clean_content TEXT NOT NULL,
+            url TEXT NOT NULL,published_at TEXT,fetched_at TEXT NOT NULL,parse_status TEXT NOT NULL,payload TEXT NOT NULL);
+          CREATE TABLE intel_source_items(source TEXT NOT NULL,source_item_id TEXT NOT NULL,document_id INTEGER NOT NULL,
+            metadata_hash TEXT NOT NULL,PRIMARY KEY(source,source_item_id));
+          CREATE TABLE intel_observations(source TEXT NOT NULL,source_item_id TEXT NOT NULL,document_id INTEGER NOT NULL,
+            raw_hash TEXT NOT NULL,raw_content TEXT NOT NULL,url TEXT NOT NULL,published_raw TEXT NOT NULL,fetched_at TEXT NOT NULL,
+            PRIMARY KEY(source,source_item_id,document_id,raw_hash));
+          CREATE TABLE intel_labels(document_id INTEGER NOT NULL,scope TEXT NOT NULL,target TEXT NOT NULL,payload TEXT NOT NULL,
+            PRIMARY KEY(document_id,scope,target));
+        ''')
+        payload=json.dumps({'source_item_id':'legacy-1','stock_code':'600519','company_name':'贵州茅台','source':'CNINFO',
+            'title':'旧记录','raw_content':'原始文本','clean_content':'清洗文本','url':'https://example.invalid/legacy.pdf',
+            'published_at':'2026-12-01','fetched_at':'2026-12-08','parse_status':'extracted','announcement_type':'其他公告',
+            'labels':[{'scope':'stock','target':'600519','status':'source_declared','basis':'source_security_metadata','evidence':{'text':'600519'}}]},ensure_ascii=False)
+        conn.execute('INSERT INTO intel_documents VALUES(1,?,?,?,?,?,?,?,?,?,?,?,?)',
+            ('legacyhash','600519','贵州茅台','旧记录','CNINFO','原始文本','清洗文本','https://example.invalid/legacy.pdf',
+             '2026-12-01','2026-12-08','extracted',payload))
+        conn.execute("INSERT INTO intel_source_items VALUES('CNINFO','legacy-1',1,'meta')")
+        conn.execute("INSERT INTO intel_observations VALUES('CNINFO','legacy-1',1,?,'原始文本','https://example.invalid/legacy.pdf','raw-time','2026-12-08')",
+                     (hashlib.sha256('原始文本'.encode()).hexdigest(),))
+        conn.execute("INSERT INTO intel_labels VALUES(1,'stock','600519',?)",(json.dumps({'scope':'stock','target':'600519'},ensure_ascii=False),))
+    store=ContentStore(path)
+    backup=path.with_name(path.name+'.pre-market-migration.bak')
+    assert backup.exists()
+    with sqlite3.connect(path) as conn:
+        assert conn.execute('PRAGMA integrity_check').fetchone()[0]=='ok'
+        assert conn.execute('SELECT count(*) FROM intel_documents').fetchone()[0]==1
+        assert conn.execute('SELECT raw_content,clean_content FROM intel_documents').fetchone()==('原始文本','清洗文本')
+        assert conn.execute('SELECT market,exchange,security_id FROM intel_documents').fetchone()==('CN_A','SSE','CN_A:SSE:600519')
+        assert conn.execute('SELECT count(*) FROM intel_source_items').fetchone()[0]==1
+        assert conn.execute('SELECT count(*) FROM intel_observations').fetchone()[0]==1
+    assert store.query('SH600519')[1]==1
+    assert store.query('600519',scope='stock',target='600519.SH')[1]==1
+    with sqlite3.connect(backup) as conn:
+        assert conn.execute('SELECT count(*) FROM intel_documents').fetchone()[0]==1
+        assert conn.execute('SELECT raw_content,clean_content FROM intel_documents').fetchone()==('原始文本','清洗文本')
+    first_hash=store.query('600519')[0][0]['content_hash']
+    store=ContentStore(path)
+    assert store.query('600519')[0][0]['content_hash']==first_hash
+
+
+def test_market_symbol_parsing_and_cninfo_alias_resolution(monkeypatch):
+    import json
+    samples={
+        '万达轴承':[{'code':'920002','zwjc':'万达轴承','category':'A股','orgId':'gfbj0873843'}],
+        '920002':[{'code':'920002','zwjc':'万达轴承','category':'A股','orgId':'gfbj0873843'}],
+        '诺思兰德':[{'code':'430047','zwjc':'诺思兰德','category':'A股','orgId':'9900006121'},
+                    {'code':'920047','zwjc':'诺思兰德','category':'A股','orgId':'9900006121'}],
+        '430047':[{'code':'430047','zwjc':'诺思兰德','category':'A股','orgId':'9900006121'}],
+        '920047':[{'code':'920047','zwjc':'诺思兰德','category':'A股','orgId':'9900006121'}],
+        '腾讯控股':[{'code':'00700','zwjc':'腾讯控股','category':'港股','orgId':'gshk0000700'}],
+        '00700':[{'code':'00700','zwjc':'腾讯控股','category':'港股','orgId':'gshk0000700'}],
+    }
+    monkeypatch.setattr(CNINFOAdapter,'_request',classmethod(lambda cls,url,form:json.dumps(samples.get(form['keyWord'],[]),ensure_ascii=False).encode()))
+    adapter=CNINFOAdapter()
+    bse=adapter.resolve_security('BJ920002')
+    assert (bse.market,bse.exchange,bse.security_id,bse.column)==('CN_A','BSE','CN_A:BSE:920002','sse')
+    neeqa=adapter.resolve_security('430047.NEEQ')
+    assert neeqa.stock_code=='920047' and neeqa.exchange=='BSE' and {'430047','920047'}<=set(neeqa.aliases)
+    assert neeqa.alias_exchanges['430047']=='NEEQ'
+    hk=adapter.resolve_security('00700.HK')
+    assert hk.stock_code=='00700' and hk.exchange=='HKEX' and hk.market=='HK' and hk.column=='hke'
+    assert parse_security_query('HK00700')==('00700','HKEX')
+    assert parse_security_query('700.HK')==('00700','HKEX')
+    assert parse_security_query('920002.BJ')==('920002','BSE')
+    assert identify_security('002594','A股','gshk0001211')[1]=='SZSE'
+    with pytest.raises(ValueError,match='不一致'):
+        parse_security_query('BJ920002.HK')
+
+
+def test_historical_neeq_code_alias_queries_current_bse_identity(tmp_path):
+    store=ContentStore(tmp_path/'historical-alias.sqlite3')
+    item=sample(source_item_id='bse-current',stock_code='920047',company_name='诺思兰德',
+        market='CN_A',exchange='BSE',security_id='CN_A:BSE:920047',
+        security_aliases=['430047','NEEQ430047','920047'],security_alias_exchanges={'430047':'NEEQ','NEEQ430047':'NEEQ','920047':'BSE'})
+    assert store.ingest(item)[0]
+    assert store.query('NEEQ430047')[1]==1
+    assert store.query('430047.NEEQ')[1]==1
+    assert store.query('430047',market='CN_NEEQ')[1]==0
+    assert store.query('920047',market='CN_A')[1]==1
 
 
 def test_labels_have_evidence_and_do_not_turn_shares_into_market():

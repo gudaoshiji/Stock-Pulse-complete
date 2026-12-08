@@ -9,7 +9,7 @@ from urllib.request import Request, urlopen
 from typing import Protocol
 
 from .models import Security
-from .processing import normalize_code
+from .processing import identify_security, parse_security_query
 
 
 class SourceError(RuntimeError):
@@ -19,7 +19,7 @@ class SourceError(RuntimeError):
 class SourceAdapter(Protocol):
     source: str
 
-    def resolve_security(self, query: str) -> Security: ...
+    def resolve_security(self, query: str, market: str = '') -> Security: ...
     def list_announcements(self, security: Security, limit: int = 10) -> list[dict]: ...
     def download_pdf(self, relative_url: str) -> bytes: ...
     def published_at(self, epoch_ms: int | str | None) -> str: ...
@@ -70,37 +70,90 @@ class CNINFOAdapter:
         except (URLError, TimeoutError, OSError) as exc:
             raise SourceError(f"CNINFO 网络请求失败：{type(exc).__name__}") from exc
 
-    def resolve_security(self, query: str) -> Security:
-        query = normalize_code(query)
-        if not query or len(query) > 64 or not re.fullmatch(r"[\w\u4e00-\u9fff.\- ]+", query, re.UNICODE):
-            raise ValueError("请输入有效的股票代码或公司名称")
+    def _search_securities(self, query: str) -> list[dict]:
         try:
             rows = json.loads(self._request(self.search_url, {"keyWord": query, "maxNum": "10"}).decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
             raise SourceError("CNINFO 证券检索响应格式无效") from exc
         if not isinstance(rows, list):
             raise SourceError("CNINFO 证券检索响应结构无效")
-        candidates = [r for r in rows if isinstance(r, dict) and r.get("category") == "A股" and re.fullmatch(r"\d{6}", str(r.get("code", "")))]
+        candidates=[]
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            category=str(row.get('category') or '')
+            code=str(row.get('code') or '')
+            org_id=str(row.get('orgId') or '')
+            if category not in ('A股','港股') or not re.fullmatch(r'\d{4,6}',code):
+                continue
+            if not org_id or not re.fullmatch(r'[A-Za-z0-9]+',org_id):
+                continue
+            market,exchange,security_id=identify_security(code,category,org_id,self.source)
+            if exchange=='UNKNOWN':
+                continue
+            column={'SSE':'sse','SZSE':'szse','BSE':'sse','NEEQ':'sse','HKEX':'hke'}[exchange]
+            candidates.append({**row,'code':code,'orgId':org_id,'market':market,'exchange':exchange,
+                               'security_id':security_id,'column':column})
+        return candidates
+
+    @staticmethod
+    def _market_matches(row: dict, market: str | None) -> bool:
+        if not market:
+            return True
+        value=market.upper()
+        aliases={'SSE':'SSE','SZSE':'SZSE','BSE':'BSE','NEEQ':'NEEQ','HK':'HKEX','HKEX':'HKEX',
+                 'CN_A':'CN_A','CN_NEEQ':'CN_NEEQ'}
+        wanted=aliases.get(value,value)
+        return row['exchange']==wanted or row['market']==wanted
+
+    def resolve_security(self, query: str, market: str = '') -> Security:
+        original=query.strip()
+        code, hint=parse_security_query(original)
+        if market:
+            explicit=market.upper()
+            if hint and not self._market_matches({'exchange':hint,'market':'HK' if hint=='HKEX' else 'CN_NEEQ' if hint=='NEEQ' else 'CN_A'},explicit):
+                raise ValueError('查询代码的市场标识与所选市场不一致')
+            hint=explicit
+        query=code
+        if not query or len(query) > 64 or not re.fullmatch(r"[\w\u4e00-\u9fff.\- ]+", query, re.UNICODE):
+            raise ValueError("请输入有效的股票代码或公司名称")
+        candidates=self._search_securities(query)
         if query.isdigit():
             candidates = [r for r in candidates if r.get("code") == query]
         else:
             exact = [r for r in candidates if str(r.get("zwjc", "")).casefold() == query.casefold()]
             candidates = exact or candidates
+        if hint:
+            candidates=[r for r in candidates if self._market_matches(r,hint)]
         if not candidates:
-            raise LookupError("未找到匹配的 A 股证券")
+            raise LookupError("未找到匹配的已支持市场证券")
         if len(candidates) > 1:
-            raise ValueError('存在多个匹配证券，请输入完整公司简称或六位股票代码')
-        row = candidates[0]
-        code, org_id = str(row.get("code", "")), str(row.get("orgId", ""))
-        if not org_id or not re.fullmatch(r"[A-Za-z0-9]+", org_id):
-            raise SourceError("证券检索结果缺少有效组织标识")
-        if code.startswith(('60', '68')):
-            column = 'sse'
-        elif code.startswith(('00', '30')):
-            column = 'szse'
-        else:
-            raise ValueError('当前仅验证沪深 A 股，暂不支持该证券市场')
-        return Security(stock_code=code, company_name=str(row.get("zwjc") or query), org_id=org_id, column=column)
+            org_ids={r['orgId'] for r in candidates}
+            if len(org_ids)==1:
+                # CNINFO returns the old NEEQ code and current BSE code under one orgId.
+                bse=[r for r in candidates if r['exchange']=='BSE']
+                legacy=[r for r in candidates if r['exchange']=='NEEQ']
+                if len(bse)==1 and legacy:
+                    candidates=bse
+            if len(candidates)>1:
+                choices=', '.join(f"{r['exchange']}:{r['code']}" for r in candidates[:10])
+                raise ValueError(f'存在多个匹配证券，请使用交易所前后缀或代码：{choices}')
+        row=candidates[0]
+        aliases={row['code'],original}
+        alias_exchanges={row['code']:row['exchange']}
+        siblings=self._search_securities(str(row.get('zwjc') or query)) if row['exchange'] in ('BSE','NEEQ') else []
+        related=[r for r in siblings if r['orgId']==row['orgId']]
+        bse=[r for r in related if r['exchange']=='BSE']
+        alias_exchanges.update({r['code']:r['exchange'] for r in related})
+        if row['exchange']=='NEEQ' and len(bse)==1:
+            # Announcement metadata confirmed CNINFO reports the active code as secCode.
+            aliases.add(row['code'])
+            row=bse[0]
+        aliases.update(r['code'] for r in related)
+        alias_exchanges[row['code']]=row['exchange']
+        return Security(stock_code=row['code'],company_name=str(row.get('zwjc') or query),org_id=row['orgId'],
+                        column=row['column'],market=row['market'],exchange=row['exchange'],security_id=row['security_id'],
+                        aliases=tuple(sorted(aliases)),query_alias=original,alias_exchanges=alias_exchanges)
 
     def list_announcements(self, security: Security, limit: int = 10) -> list[dict]:
         limit = max(1, min(int(limit), 10))

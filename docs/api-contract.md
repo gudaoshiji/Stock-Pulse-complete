@@ -21,7 +21,9 @@ History.points: time, open, high, low, close, volume。1D 为最后一日5分钟
 {"query":"SH600519","source":"cninfo","limit":10,"refresh":false}
 ```
 
-支持六位代码、`SH600519`、`600519.SH`、公司简称；本地规范化代码后由巨潮实时解析证券，不受 Mock 行情目录限制。名称多匹配时 422，请输入完整简称或代码。目前仅验证沪深A股。`limit` 1..10，单次只查一页，不自动翻页。
+支持来源返回的代码及市场限定形式：`SH600519`/`600519.SH`、`SZ002594`、`BJ920002`、`NEEQ430047`、`HK00700`/`700.HK`，以及公司名。未带市场限定的名称若多证券匹配会返回422并列出市场限定候选。北交所/新三板/港股请求通过`market=CN_A`、`CN_NEEQ`、`HK`限定；`CN_A`覆盖沪深北A股，返回记录仍带具体exchange。真实端到端小样本已验证沪深、北交所和港股；新三板旧代码映射也已验证，但巨潮当前将所测旧代码的公告`secCode`重定向到现行北交所代码，**尚未找到仍由该接口以新三板代码发布的独立公告样本**，因此不能称为新三板当前市场覆盖。以上也不代表任何市场公告完整覆盖或转载授权。`limit` 1..10，单次只查一页，不自动翻页。
+
+巨潮证券搜索结果的`category`不总能区分交易场所：北交所920002和旧新三板代码430047在该接口中均标为“A股”，港股00700标为“港股”；A股证券的组织ID也可能采用`gshk`前缀，故必须优先依据类别、代码及公告证券字段，不能单靠组织ID判断交易所。公告列表参数逐样本实测：沪深`sse/szse`、北交所`sse`、港股`hke`可用；新三板旧代码样本使用`sse`返回的是当前北交所公告。参数实测可用不代表源方公开承诺它们是永久市场标识。诺思兰德430047、星昊医药430017、同辉信息430090等旧代码查询返回的公告`secCode`分别为现行920047、920017、920090；系统按当前证券代码归为北交所并保留旧代码别名。对独立的新三板当前公告，源端覆盖仍待验证。若公告批次`secCode`不一致或来源映射含糊，应停止/报告，不强行归一。
 
 JuFlow 复用的公开文章采集（每次一篇）：
 
@@ -31,7 +33,7 @@ JuFlow 复用的公开文章采集（每次一篇）：
 
 仅允许 HTTPS `youzhiyouxing.cn/n/materials/<id>`、`www.tgb.cn/a/<id>` 的无查询参数/片段链接；先获取 robots，再请求文章，拒绝未确认策略、跳转/登录/挑战页、无正文或未命中唯一文章。不遍历订阅、评论、图片，不使用 Cookie/RSSHub。此分支只限本地课程使用，公开展示、长期采集和转载权限未确认。
 
-采集响应：`total`、`new`、`duplicate`、`failed`、`items[]`；兼容指导书字段 `fetched=total`、`inserted=new`、`skipped=duplicate`。巨潮还返回 `stock_code`、`company_name`。`failed` 是正文获取/解析未成功数，可能与新增元数据记录重叠，不能将四个数相加。采集起点网络失败返回502，不把它当成功零条；证券无匹配404，输入/多匹配422，同进程已有抓取409。
+采集响应：`total`、`new`、`duplicate`、`failed`、`items[]`；兼容指导书字段 `fetched=total`、`inserted=new`、`skipped=duplicate`。还返回`stock_code`、`company_name`、`market`、`exchange`、`security_id`和`security_aliases`。`failed` 是正文获取/解析未成功数，可能与新增元数据记录重叠，不能将四个数相加。采集起点网络失败返回502，不把它当成功零条；证券无匹配404，输入/多匹配422，同进程已有抓取409。
 
 正文成功状态 `extracted`，无文字 `empty_text`、异常字形/控制字符 `low_quality`、下载/解析错误 `download_error:*`/`parse_error:*`；失败记录保留原始结果和明确状态，`clean_content` 为空，不造正文。
 
@@ -39,21 +41,22 @@ JuFlow 复用的公开文章采集（每次一篇）：
 
 | 参数 | 取值/含义 |
 |---|---|
-| `query` | 代码（含前后缀）、公司名、标题或清洗正文关键词；最多64字符，字面匹配 |
+| `query` | 代码（含SH/SZ/BJ/NEEQ/HK前缀或`.SH/.SZ/.BJ/.NEEQ/.HK`后缀）、公司名、标题或清洗正文关键词；最多64字符，字面匹配 |
+| `market` | 空、`CN_A`（沪深北A股）、`CN_NEEQ`、`HK`；与`query`可共同使用 |
 | `source` | 空/`all`、`cninfo`、`juflow`，或实际来源名“巨潮资讯网”“有知有行”“淘股吧” |
 | `limit` / `offset` | 1..100 / 0..100000 |
 | `sort` | `time`最新优先（默认）或`time_asc`；未知日期放后 |
 | `scope` / `target` | 基础多标签`market`/`industry`/`stock`；`target`须与`scope`同用；证券target也规范前后缀 |
 
-返回 `total,limit,offset,items[]`。每项包含：`id`、`source_item_id`、`stock_code`、`company_name`、`source`、`title`、`raw_content`、`clean_content`、`url`、`published_at`、`published_raw`、`time_precision`、`time_zone`、`fetched_at`、`parse_status`、`content_kind`、`content_hash`、`labels[]`、`cleaning_actions[]`、`provenance[]`。兼容旧字段 `announcement_id`、`raw_text`、`clean_text`、`source_url`。
+返回 `total,limit,offset,items[]`。每项包含：`id`、`source_item_id`、`stock_code`、`market`、`exchange`、`security_id`、`security_aliases`、`company_name`、`source`、`title`、`raw_content`、`clean_content`、`url`、`published_at`、`published_raw`、`time_precision`、`time_zone`、`fetched_at`、`parse_status`、`content_kind`、`content_hash`、`labels[]`、`cleaning_actions[]`、`provenance[]`。兼容旧字段 `announcement_id`、`raw_text`、`clean_text`、`source_url`。
 
 时间是ISO8601或仅日期字符串。未知时间为null，精度`unknown`；只给日期时为`day`，不补午夜；巨潮保留原始epoch字符串，规范结果为UTC，精度`millisecond`。无时区的中国站点年月日时分按Asia/Shanghai假设并在`time_zone`明确记录。不会采用JuFlow抓取时刻作为源发布时间。
 
 标签含`scope,target,status,basis,evidence`。来源代码为`source_declared`，词典为`candidate_association`，原站公司名链接为`needs_entity_verification`；均不是市场影响或真假确认。不把“A股股份”自动标为大盘，不把社交@用户名当证券。社交来源没有证实代码时`stock_code`为空，只留名称候选；不把用户输入强行赋给文章。
 
-存储默认 `backend/data/a_share_intel.sqlite3`，可用`A_SHARE_INTEL_DB`修改。`intel_documents.content_hash UNIQUE`以规范证券代码+标题+正文生成SHA-256；`intel_source_items`以来源+编号唯一指向当前版本；`intel_observations`保存原始来源/文字/链接和版本出处。同编号新增事实会保留新内容及旧版本，不做语义合并。
+存储默认 `backend/data/a_share_intel.sqlite3`，可用`A_SHARE_INTEL_DB`修改。`security_id`格式为`市场:交易所:来源代码`（例如`CN_A:BSE:920002`、`CN_NEEQ:NEEQ:430047`、`HK:HKEX:00700`），证券代码始终保留前导零。内容哈希纳入security_id；来源编号主键为来源+security_id+编号；观测和别名同样含统一证券身份，防止跨市场碰撞。旧库启动迁移前自动生成`<db>.pre-market-migration.bak`，再补市场字段并保留原raw/clean记录；旧市场仅根据可识别的代码模式推断，无法判断的证券标为UNKNOWN/未关联，不回填虚构市场。研究/试运行时仍建议先在数据库副本上验证并保留用户级备份。
 
-巨潮默认用稳定元数据指纹（标题、时间、附件路径/大小等）复用已成功提取正文；第二次仍真实请求证券映射与公告列表。`refresh=true`可强制重新下载核对附件；若源端悄悄替换正文而元数据完全不变，默认缓存不能发现，需强制核对。重复内容不会计为新增，正文变化会保留版本。
+巨潮默认用稳定元数据指纹（标题、时间、附件路径/大小等）复用已成功提取正文；第二次仍真实请求证券映射与公告列表。`refresh=true`可强制重新下载核对附件；若源端悄悄替换正文而元数据完全不变，默认缓存不能发现，需强制核对。重复内容不会计为新增，正文变化会保留版本。历史新三板代码可能被源端映射为当前北交所`secCode`，响应和数据库按来源实际证券身份标注，并保留输入/旧代码别名供查询。
 
 网络保护：巨潮请求间隔至少1秒，超时20秒，JSON限4MiB、PDF限20MiB/300页；JuFlow单页限2MiB，串行请求间隔2秒，无自动重试。代理由标准环境变量`HTTP_PROXY`/`HTTPS_PROXY`提供，不硬编码服务器或密钥。精确重复保存所有来源；尚未做复杂语义去重或自动事实核实。
 
