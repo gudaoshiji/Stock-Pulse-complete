@@ -65,11 +65,89 @@ def identify_security(stock_code: str, category: str = '', org_id: str = '', sou
     return market, exchange, f'{market}:{exchange}:{code}'
 
 
-def quality_status(text: str) -> str:
+def quality_report(text: str) -> dict:
+    """Detect damaged PDF text while allowing Chinese, Traditional Chinese, Latin and English."""
     if not text.strip():
-        return 'empty_text'
-    controls = sum(unicodedata.category(ch) == 'Cc' and ch not in '\n\r\t' for ch in text)
-    return 'low_quality' if controls / len(text) > .01 or text.count('\ufffd') / len(text) > .01 else 'extracted'
+        return {'status':'empty_text','reasons':['empty_text'],'metrics':{'characters':len(text)}}
+    letters=0
+    unusual_scripts={}
+    han_chars=0
+    repeated_han_pairs=0
+    previous=''
+    unassigned_codepoints=0
+    private_use_codepoints=0
+    format_controls=0
+    invalid_controls=0
+    replacements=text.count('\ufffd')
+    for char in text:
+        category=unicodedata.category(char)
+        name=unicodedata.name(char,'')
+        if category.startswith('L'):
+            letters+=1
+            is_han='CJK UNIFIED IDEOGRAPH' in name or 'CJK COMPATIBILITY IDEOGRAPH' in name
+            if is_han:
+                han_chars+=1
+                if char==previous:
+                    repeated_han_pairs+=1
+                previous=char
+            else:
+                previous=''
+            if category in ('Lu','Ll','Lt','Lo','Nl') and not is_han:
+                script=name.split(' ',1)[0] if name else 'UNKNOWN'
+                if script not in ('LATIN','HIRAGANA','KATAKANA','HANGUL','BOPOMOFO'):
+                    unusual_scripts[script]=unusual_scripts.get(script,0)+1
+        else:
+            previous=''
+            if category in ('Cn','Cs'):
+                unassigned_codepoints+=1
+            elif category=='Co':
+                private_use_codepoints+=1
+            elif category=='Cf' and char not in '\u200c\u200d':
+                format_controls+=1
+            if category=='Cc' and char not in '\n\r\t\f':
+                invalid_controls+=1
+
+    char_count=max(1,len(text))
+    unusual_count=sum(unusual_scripts.values())
+    unusual_ratio=unusual_count/max(1,letters)
+    reasons=[]
+    if invalid_controls/char_count>.01:
+        reasons.append('control_characters')
+    if replacements/char_count>.001 or replacements>=5:
+        reasons.append('replacement_characters')
+    # PDF encoding maps often leak dozens of Unicode gaps/private-use glyphs even when
+    # the rest of a long extraction is intact. Keep this absolute-count check bounded
+    # by a small ratio so one isolated unusual codepoint remains readable.
+    if unassigned_codepoints>=20 and unassigned_codepoints/char_count>=.0005:
+        reasons.append('unassigned_codepoints')
+    if private_use_codepoints>=20 and private_use_codepoints/char_count>=.005:
+        reasons.append('excessive_private_use_glyphs')
+    if format_controls>=5 and format_controls/char_count>=.001:
+        reasons.append('format_control_characters')
+    # Mixed PDF font encodings can map glyphs into many unrelated scripts. A legitimate
+    # Traditional Chinese/English document normally uses Han and Latin, not 4+ extra scripts.
+    if len(unusual_scripts)>=4 and unusual_count>=30 and unusual_ratio>=.002:
+        reasons.append('mixed_unrelated_scripts')
+    if han_chars>=100 and repeated_han_pairs>=10 and repeated_han_pairs/han_chars>=.02:
+        reasons.append('repeated_han_glyphs')
+    status='low_quality' if reasons else 'extracted'
+    return {'status':status,'reasons':reasons,'metrics':{
+        'characters':len(text),'letters':letters,'han_characters':han_chars,
+        'unusual_script_groups':len(unusual_scripts),'unusual_script_letters':unusual_count,
+        'unusual_script_ratio':round(unusual_ratio,6),
+        'unassigned_codepoints':unassigned_codepoints,
+        'private_use_codepoints':private_use_codepoints,
+        'format_controls':format_controls,
+        'suspicious_codepoints':unassigned_codepoints+private_use_codepoints+format_controls,
+        'suspicious_codepoint_ratio':round((unassigned_codepoints+private_use_codepoints+format_controls)/char_count,6),
+        'invalid_controls':invalid_controls,'replacement_characters':replacements,
+        'repeated_han_pairs':repeated_han_pairs,
+        'repeated_han_ratio':round(repeated_han_pairs/max(1,han_chars),6),
+    }}
+
+
+def quality_status(text: str) -> str:
+    return quality_report(text)['status']
 
 
 def clean_content(raw: str, kind: str) -> tuple[str, list[dict]]:

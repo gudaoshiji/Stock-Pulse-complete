@@ -60,3 +60,4 @@ class IntelContent:
     security_id: str = ''
     security_aliases: list[str] = field(default_factory=list)
     security_alias_exchanges: dict[str, str] = field(default_factory=dict)
+    quality_report: dict = field(default_factory=dict)

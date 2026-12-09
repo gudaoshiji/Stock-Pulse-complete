@@ -8,7 +8,7 @@ from pypdf import PdfReader
 from .adapter import CNINFOAdapter, SourceAdapter
 from .cleaner import classify_announcement
 from .models import IntelContent
-from .processing import clean_content, classify, identify_security, normalize_code, normalize_time, quality_status
+from .processing import clean_content, classify, identify_security, normalize_code, normalize_time, quality_report, quality_status
 from .content_store import ContentStore
 from .store import AnnouncementStore
 
@@ -100,6 +100,11 @@ class IntelService:
             except Exception as exc:
                 parse_status = f"download_error:{type(exc).__name__}"
             clean_text, actions = clean_content(raw_text, 'pdf') if parse_status == 'extracted' else ('', [])
+            quality_details=quality_report(raw_text)
+            if quality_details['status']=='low_quality':
+                parse_status='low_quality'
+                clean_text=''
+                actions=[]
             published_raw = str(record['announcementTime']) if record.get('announcementTime') is not None else ''
             published_at, precision, zone = normalize_time(record.get('announcementTime'), epoch_ms=True)
             item = IntelContent(
@@ -117,11 +122,12 @@ class IntelService:
                 fetched_at=utc_now(),
                 parse_status=parse_status,
                 cleaning_actions=actions, metadata_hash=meta_hash,
-                labels=classify(title, clean_text, security.stock_code, security.company_name,
+                labels=classify(title, clean_text if parse_status == 'extracted' else '', security.stock_code, security.company_name,
                                 security_id=security_id,market=market_value,exchange=exchange_value),
                 market=market_value, exchange=exchange_value, security_id=security_id,
                 security_aliases=sorted(aliases),
                 security_alias_exchanges=dict(security.alias_exchanges or {}),
+                quality_report=quality_details,
             )
             inserted, doc_id = self.store.ingest(item)
             if inserted:

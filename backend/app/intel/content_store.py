@@ -10,11 +10,11 @@ from pathlib import Path
 
 from .models import IntelContent
 from .processing import (classify, clean_content, content_hash, identify_security,
-                         normalize_code, parse_security_query, quality_status)
+                         normalize_code, parse_security_query, quality_report, quality_status)
 
 
 class ContentStore:
-    SCHEMA_VERSION = 2
+    SCHEMA_VERSION = 3
 
     def __init__(self, path):
         self.path = Path(path)
@@ -36,6 +36,7 @@ class ContentStore:
     def _requires_migration(self):
         if not self.path.exists():
             return False
+        version=None
         if self._has_table('intel_schema_version'):
             with sqlite3.connect(self.path) as conn:
                 version=conn.execute('SELECT MAX(version) FROM intel_schema_version').fetchone()[0]
@@ -43,6 +44,8 @@ class ContentStore:
                 return False
         if not self._has_table('intel_documents'):
             return self._has_table('announcements')
+        if version is not None and version<self.SCHEMA_VERSION:
+            return True
         if not {'market','exchange','security_id'} <= self._columns('intel_documents'):
             return True
         for table in ('intel_source_items','intel_observations'):
@@ -128,6 +131,9 @@ class ContentStore:
                 conn.execute('INSERT INTO intel_schema_version VALUES (?)', (self.SCHEMA_VERSION,))
                 return
 
+            version_table=self._has_sql_table(conn,'intel_schema_version')
+            previous_version=conn.execute('SELECT MAX(version) FROM intel_schema_version').fetchone()[0] if version_table else 0
+
             columns = {row[1] for row in conn.execute('PRAGMA table_info(intel_documents)')}
             needs_document_upgrade=not {'market','exchange','security_id'}<=columns
             if 'market' not in columns:
@@ -146,9 +152,37 @@ class ContentStore:
                 self._migrate_label_targets(conn)
             self._create_market_tables(conn)
             self._backfill_security_aliases(conn)
+            if not previous_version or previous_version<3:
+                self._reclassify_existing_quality(conn)
             conn.execute('CREATE TABLE IF NOT EXISTS intel_schema_version(version INTEGER NOT NULL)')
             conn.execute('DELETE FROM intel_schema_version')
             conn.execute('INSERT INTO intel_schema_version VALUES (?)', (self.SCHEMA_VERSION,))
+
+    @staticmethod
+    def _reclassify_existing_quality(conn):
+        """Backfill quality findings without discarding the source PDF extraction."""
+        rows=conn.execute("SELECT * FROM intel_documents WHERE parse_status='extracted'").fetchall()
+        for row in rows:
+            report=quality_report(row['raw_content'])
+            if report['status']!='low_quality':
+                continue
+            payload=json.loads(row['payload'])
+            labels=[label for label in payload.get('labels',[])
+                    if label.get('evidence',{}).get('field')!='clean_content']
+            payload['parse_status']='low_quality'
+            payload['clean_content']=''
+            payload['labels']=labels
+            payload['quality_report']=report
+            fingerprint=content_hash(row['stock_code'],row['title'],row['raw_content'],row['security_id'],row['source'])
+            exists=conn.execute('SELECT id FROM intel_documents WHERE content_hash=? AND id<>?',(fingerprint,row['id'])).fetchone()
+            if exists:
+                fingerprint=hashlib.sha256(f'{fingerprint}:quality-backfill:{row["id"]}'.encode()).hexdigest()
+            conn.execute('''UPDATE intel_documents SET content_hash=?,clean_content='',parse_status=?,payload=?
+                WHERE id=?''',(fingerprint,'low_quality',json.dumps(payload,ensure_ascii=False),row['id']))
+            conn.execute('DELETE FROM intel_labels WHERE document_id=?',(row['id'],))
+            for label in labels:
+                conn.execute('INSERT OR IGNORE INTO intel_labels VALUES (?,?,?,?)',
+                    (row['id'],label['scope'],label['target'],json.dumps(label,ensure_ascii=False)))
 
     @staticmethod
     def _has_sql_table(conn, name):
@@ -305,6 +339,9 @@ class ContentStore:
         item = json.loads(row['payload'])
         item.update(id=row['id'], content_hash=row['content_hash'], market=row['market'],
                     exchange=row['exchange'],security_id=row['security_id'])
+        if item.get('parse_status')=='low_quality':
+            item['raw_content_available']=bool(item.get('raw_content'))
+            item['raw_content']=''
         item.update(announcement_id=item['source_item_id'], raw_text=item['raw_content'],
                     clean_text=item['clean_content'], source_url=item['url'])
         return item

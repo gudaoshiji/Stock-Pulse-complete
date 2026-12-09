@@ -287,6 +287,54 @@ def test_automatic_source_check_is_persistent_and_manual_refresh_bypasses_ttl(tm
     assert third['cache_hit'] is False and adapter.calls==2
 
 
+def test_unicode_quality_report_preserves_normal_zh_traditional_and_english():
+    from backend.app.intel.processing import quality_report
+    samples=[
+        '中国工商银行股份有限公司关于发行债券的公告。金额人民币200亿元，风险提示：尚需监管批准。',
+        '中國工商銀行股份有限公司證券變動月報表；截至2026年11月，已發行股份數目為9,090,558,139股。',
+        'Industrial and Commercial Bank of China Limited announced a dividend of RMB 0.1511 per share.',
+    ]
+    assert [quality_report(text)['status'] for text in samples]==['extracted']*3
+
+
+def test_mixed_unicode_damage_is_rejected_and_body_only_labels_are_not_created():
+    from backend.app.intel.processing import quality_report, classify
+    damaged='中国工商银行股份有限公司' + ' שלום࠰ಥʹ̈́ʿഐၑהϞࠢʮ̡' * 12 + 'INDUSTRIAL AND COMMERCIAL BANK'
+    report=quality_report(damaged)
+    assert report['status']=='low_quality'
+    assert 'mixed_unrelated_scripts' in report['reasons']
+    assert report['metrics']['unusual_script_groups']>=4
+    assert not any(label['target']=='artificial_intelligence'
+                   for label in classify('海外监管公告','','01398',security_id='HK:HKEX:01398',market='HK',exchange='HKEX')
+                   if label['basis']=='dictionary_mention')
+
+
+def test_quality_schema_migration_keeps_raw_and_removes_corrupt_body_labels(tmp_path):
+    import sqlite3
+    from backend.app.intel.models import IntelContent
+    from backend.app.intel.processing import classify
+    path=tmp_path/'quality-migration.sqlite3';store=ContentStore(path)
+    raw='工业和商业银行（工商银行）'+' שלום࠰ಥʹ̈́ʿഐၑה人工智能' * 12+'INDUSTRIAL AND COMMERCIAL BANK'
+    item=IntelContent(source_item_id='icbc-quality',stock_code='01398',company_name='工商银行',
+        source='巨潮资讯网',title='海外监管公告',raw_content=raw,clean_content=raw,
+        url='https://example.invalid/icbc.pdf',published_at='2026-12-09T00:00:00+00:00',
+        fetched_at='2026-12-09T00:01:00+00:00',parse_status='extracted',market='HK',exchange='HKEX',
+        security_id='HK:HKEX:01398',labels=classify('海外监管公告',raw,'01398','工商银行',security_id='HK:HKEX:01398',market='HK',exchange='HKEX'))
+    inserted,doc_id=store.ingest(item);assert inserted
+    with sqlite3.connect(path) as conn:conn.execute('UPDATE intel_schema_version SET version=2')
+    migrated=ContentStore(path)
+    rows,total=migrated.query(scope='stock',security_id='HK:HKEX:01398')
+    row=next(value for value in rows if value['id']==doc_id)
+    assert total==1 and row['parse_status']=='low_quality'
+    assert row['raw_content']=='' and row['raw_content_available'] is True and row['clean_content']==''
+    with migrated.connect() as conn:
+        stored=conn.execute('select raw_content from intel_documents where id=?',(doc_id,)).fetchone()[0]
+    assert stored==raw
+    assert all(label['target']!='artificial_intelligence' for label in row['labels'])
+    assert migrated.query(query='人工智能',scope='stock',security_id='HK:HKEX:01398')[1]==0
+    assert row['quality_report']['status']=='low_quality'
+
+
 @pytest.mark.parametrize('url', ['http://www.tgb.cn/a/123', 'https://127.0.0.1/a/123',
     'https://youzhiyouxing.cn/api/private', 'https://xueqiu.com/u/1',
     'https://youzhiyouxing.cn/n/materials/2153?redirect=local'])

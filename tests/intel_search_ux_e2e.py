@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import time
 from playwright.sync_api import sync_playwright, expect
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -39,12 +40,20 @@ def run():
         checks.append('empty-global-search-does-not-trigger-request')
 
         # This request is live CNINFO security search, not the small Mock quote catalog.
+        def pace_real_fetch(route):
+            time.sleep(.7)
+            route.continue_()
+        page.route('**/api/intel/fetch',pace_real_fetch)
         page.locator('#symbol').fill('贵州茅台')
         expect(page.locator('#suggestions')).to_contain_text('贵州茅台',timeout=30000)
         candidate=page.locator('#suggestions button').filter(has_text='贵州茅台').first
         expect(candidate).to_contain_text('上交所')
-        candidate.click()
+        with page.expect_request(lambda request:request.url.endswith('/api/intel/fetch') and request.method=='POST',timeout=30000):candidate.click()
+        expect(page.locator('#search-form button[type=submit]')).to_contain_text('正在获取')
+        expect(page.locator('#intel-status')).not_to_contain_text('正在')
+        expect(page.locator('#intel-feed')).not_to_contain_text('本地暂无')
         expect(page.locator('#intel-workspace')).to_have_attribute('aria-busy','false',timeout=240000)
+        page.unroute('**/api/intel/fetch',pace_real_fetch)
         expect(page.locator('.intel-item').first).to_contain_text('贵州茅台')
         expect(page.locator('#intel-detail')).to_contain_text('600519')
         expect(page.locator('#intel-count')).to_contain_text('600519')

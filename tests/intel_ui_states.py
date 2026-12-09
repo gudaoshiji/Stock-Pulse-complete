@@ -105,7 +105,7 @@ def run():
             results['checks'].append('update_failure_has_friendly_state_and_search_recovers')
             # Retry GET failure while original Mock quote can still be changed independently.
             page.route('**/api/intel?*',lambda route:route.abort());page.locator('#search-form button[type=submit]').click()
-            expect(page.locator('#intel-status')).to_contain_text('暂时无法连接资讯服务')
+            expect(page.locator('#intel-status')).to_contain_text('资讯服务暂时无法连接')
             page.unroute('**/api/intel?*')
             page.locator('[data-directory-market="US"]').click();page.locator('[data-symbol="NVDA"]').click()
             expect(page.locator('#stock-meta')).to_contain_text('NVDA',timeout=20000)

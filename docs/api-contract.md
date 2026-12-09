@@ -40,7 +40,7 @@ JuFlow 复用的公开文章采集（每次一篇）：
 
 采集响应：`total`、`new`、`duplicate`、`failed`、`items[]`；兼容指导书字段 `fetched=total`、`inserted=new`、`skipped=duplicate`。还返回`stock_code`、`company_name`、`market`、`exchange`、`security_id`、`page`、`days`、`source_total`和`has_more`。五分钟自动缓存命中时返回`cache_hit=true`和上次来源分页元数据；手动请求不命中该缓存。`failed` 是正文获取/解析未成功数，可能与新增元数据记录重叠，不能将四个数相加。采集起点网络失败返回502，不把它当成功零条；证券无匹配404，输入/多匹配422，同进程已有抓取409。
 
-正文成功状态 `extracted`，无文字 `empty_text`、异常字形/控制字符 `low_quality`、下载/解析错误 `download_error:*`/`parse_error:*`；失败记录保留原始结果和明确状态，`clean_content` 为空，不造正文。
+正文成功状态 `extracted`，无文字 `empty_text`、异常字形/混合Unicode脚本/未分配码位等损坏状态为`low_quality`、下载/解析错误为`download_error:*`/`parse_error:*`。低质量PDF原始提取保留在SQLite后台，`clean_content`置空，不参与正文分类或正文关键词评分；查询API不向浏览器返回低质量原始正文，仍返回标题、证券身份、来源、时间和原文链接。
 
 `GET /api/intel` 参数：
 
@@ -54,7 +54,7 @@ JuFlow 复用的公开文章采集（每次一篇）：
 | `security_id` / `keywords` | `scope=stock`时可传完整统一证券ID进行精确跨市场筛选；`keywords`为相关性评分词，以`|`、逗号或空格分隔 |
 | `scope` / `target` | 基础多标签`market`/`industry`/`stock`；`target`须与`scope`同用；证券target也规范前后缀 |
 
-返回 `total,limit,offset,items[]`。每项包含：`id`、`source_item_id`、`stock_code`、`market`、`exchange`、`security_id`、`security_aliases`、`company_name`、`source`、`title`、`raw_content`、`clean_content`、`url`、`published_at`、`published_raw`、`time_precision`、`time_zone`、`fetched_at`、`parse_status`、`content_kind`、`content_hash`、`labels[]`、`cleaning_actions[]`、`provenance[]`。兼容旧字段 `announcement_id`、`raw_text`、`clean_text`、`source_url`。
+返回 `total,limit,offset,items[]`。每项包含：`id`、`source_item_id`、`stock_code`、`market`、`exchange`、`security_id`、`security_aliases`、`company_name`、`source`、`title`、`raw_content`、`raw_content_available`（低质量记录原文在后台保留时为true）、`clean_content`、`url`、`published_at`、`published_raw`、`time_precision`、`time_zone`、`fetched_at`、`parse_status`、`quality_report`、`content_kind`、`content_hash`、`labels[]`、`cleaning_actions[]`、`provenance[]`。低质量记录的`raw_content`、兼容字段`raw_text`和清洗字段为空，避免乱码进入用户页面；原始内容只保存在本地SQLite。兼容旧字段`announcement_id`、`clean_text`、`source_url`。
 
 时间是ISO8601或仅日期字符串。未知时间为null，精度`unknown`；只给日期时为`day`，不补午夜；巨潮保留原始epoch字符串，规范结果为UTC，精度`millisecond`。无时区的中国站点年月日时分按Asia/Shanghai假设并在`time_zone`明确记录。不会采用JuFlow抓取时刻作为源发布时间。
 
@@ -68,7 +68,7 @@ JuFlow 复用的公开文章采集（每次一篇）：
 
 网络保护：巨潮请求间隔至少1秒，超时20秒，JSON限4MiB、PDF限20MiB/300页；JuFlow单页限2MiB，串行请求间隔2秒，无自动重试。代理由标准环境变量`HTTP_PROXY`/`HTTPS_PROXY`提供，不硬编码服务器或密钥。精确重复保存所有来源；尚未做复杂语义去重或自动事实核实。
 
-前端已用纯文本节点展示`clean_content`及`raw_content`；`raw_content`可能是外部HTML，不应直接innerHTML插入。
+前端已用纯文本节点展示可用的`clean_content`及正常记录的`raw_content`；低质量原始正文只保存在后台，页面提示查看原文。`raw_content`可能是外部HTML，不应直接innerHTML插入。
 
 ## 发布前复现与访问边界（4633153审查）
 
