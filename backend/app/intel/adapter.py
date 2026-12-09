@@ -12,6 +12,45 @@ from .models import Security
 from .processing import identify_security, parse_security_query
 
 
+# CNINFO indexes company names in simplified Chinese. Normalize common traditional
+# name characters before querying and comparing; this is a character fold, not a
+# symbol/company allowlist, so candidates still come only from the source response.
+_TRADITIONAL_TO_SIMPLIFIED = str.maketrans({
+    '礦':'矿','業':'业','國':'国','際':'际','證':'证','銀':'银','產':'产','發':'发',
+    '會':'会','電':'电','長':'长','開':'开','東':'东','亞':'亚','團':'团','體':'体','傳':'传',
+    '資':'资','訊':'讯','順':'顺','聯':'联','廣':'广','華':'华','強':'强','風':'风',
+    '騰':'腾','計':'计','買':'买','賣':'卖','續':'续','萬':'万','與':'与','寶':'宝',
+    '鋼':'钢','農':'农','務':'务','動':'动','區':'区','參':'参','雙':'双',
+    '變':'变','號':'号','歷':'历','廠':'厂','應':'应','庫':'库','廢':'废','錄':'录',
+    '當':'当','處':'处','來':'来','後':'后','幣':'币','貿':'贸','經':'经','濟':'济',
+    '車':'车','辦':'办','擴':'扩','點':'点','機':'机','網':'网','營':'营','銷':'销',
+    '記':'记','險':'险','價':'价','優':'优','選':'选','擇':'择','類':'类','別':'别',
+})
+
+
+def _canonical_company_name(value: str) -> str:
+    return value.translate(_TRADITIONAL_TO_SIMPLIFIED).casefold()
+
+
+def _filter_security_candidates(query: str, rows: list[dict]) -> list[dict]:
+    if query.isdigit():
+        codes={query}
+        # Short HK tickers are conventionally written without their leading zero;
+        # six-digit mainland codes may also be abbreviated. Preserve both matches
+        # so the UI can ask the user to disambiguate cross-market codes.
+        if len(query)<=4:
+            codes.update((query.zfill(5),query.zfill(6)))
+        return [row for row in rows if row['code'] in codes]
+    canonical=_canonical_company_name(query)
+    exact_orgs={row['orgId'] for row in rows
+                if _canonical_company_name(str(row.get('zwjc') or ''))==canonical}
+    if exact_orgs:
+        # Keep all A/H lines for the exact issuer returned by CNINFO, even if its
+        # H-share display name adds a suffix such as “股份”.
+        return [row for row in rows if row['orgId'] in exact_orgs]
+    return rows
+
+
 class SourceError(RuntimeError):
     pass
 
@@ -112,12 +151,8 @@ class CNINFOAdapter:
             return []
         normalized,hint=parse_security_query(original)
         hint=market.upper() or hint
-        rows=self._search_securities(normalized)
-        if normalized.isdigit():
-            rows=[row for row in rows if row['code']==normalized]
-        else:
-            exact=[row for row in rows if str(row.get('zwjc','')).casefold()==normalized.casefold()]
-            rows=exact or rows
+        source_query=normalized if normalized.isdigit() else _canonical_company_name(normalized)
+        rows=_filter_security_candidates(normalized,self._search_securities(source_query))
         if hint:
             rows=[row for row in rows if self._market_matches(row,hint)]
         return [{
@@ -147,12 +182,8 @@ class CNINFOAdapter:
         query=code
         if not query or len(query) > 64 or not re.fullmatch(r"[\w\u4e00-\u9fff.\- ]+", query, re.UNICODE):
             raise ValueError("请输入有效的股票代码或公司名称")
-        candidates=self._search_securities(query)
-        if query.isdigit():
-            candidates = [r for r in candidates if r.get("code") == query]
-        else:
-            exact = [r for r in candidates if str(r.get("zwjc", "")).casefold() == query.casefold()]
-            candidates = exact or candidates
+        source_query=query if query.isdigit() else _canonical_company_name(query)
+        candidates=_filter_security_candidates(query,self._search_securities(source_query))
         if hint:
             candidates=[r for r in candidates if self._market_matches(r,hint)]
         if not candidates:

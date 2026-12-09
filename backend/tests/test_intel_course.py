@@ -215,6 +215,38 @@ def test_market_symbol_parsing_and_cninfo_alias_resolution(monkeypatch):
         parse_security_query('BJ920002.HK')
 
 
+def test_cninfo_a_h_security_search_traditional_names_and_short_hk_codes(monkeypatch):
+    import json
+    from backend.app.intel.adapter import CNINFOAdapter
+    rows=[
+        {'code':'601899','zwjc':'紫金矿业','category':'A股','orgId':'9900004143'},
+        {'code':'02899','zwjc':'紫金矿业','category':'港股','orgId':'9900004143'},
+        {'code':'002899','zwjc':'英派斯','category':'A股','orgId':'9900033211'},
+        {'code':'002594','zwjc':'比亚迪','category':'A股','orgId':'gshk0001211'},
+        {'code':'01211','zwjc':'比亚迪股份','category':'港股','orgId':'gshk0001211'},
+        {'code':'00285','zwjc':'比亚迪电子','category':'港股','orgId':'gshk0000285'},
+    ]
+    adapter=CNINFOAdapter();searched=[]
+    adapter._request=lambda url,form:(searched.append(form['keyWord']) or json.dumps(rows,ensure_ascii=False).encode())
+
+    zijin=adapter.search_securities('紫金礦業')
+    assert searched[-1]=='紫金矿业'
+    assert {(x['stock_code'],x['market']) for x in zijin}=={('601899','CN_A'),('02899','HK')}
+    assert {x['security_id'] for x in zijin}=={'CN_A:SSE:601899','HK:HKEX:02899'}
+    assert adapter.resolve_security('紫金礦業','HK').security_id=='HK:HKEX:02899'
+    assert adapter.search_securities('02899')[0]['security_id']=='HK:HKEX:02899'
+    assert adapter.search_securities('02899.HK')[0]['security_id']=='HK:HKEX:02899'
+
+    short=adapter.search_securities('2899')
+    assert {(x['stock_code'],x['market']) for x in short}=={('002899','CN_A'),('02899','HK')}
+    with pytest.raises(ValueError,match='多个匹配证券'):
+        adapter.resolve_security('2899')
+
+    byd=adapter.search_securities('比亞迪')
+    assert {(x['stock_code'],x['market']) for x in byd}=={('002594','CN_A'),('01211','HK')}
+    assert adapter.resolve_security('01211.HK','HK').security_id=='HK:HKEX:01211'
+
+
 def test_historical_neeq_code_alias_queries_current_bse_identity(tmp_path):
     store=ContentStore(tmp_path/'historical-alias.sqlite3')
     item=sample(source_item_id='bse-current',stock_code='920047',company_name='诺思兰德',
