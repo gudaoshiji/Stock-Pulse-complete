@@ -243,7 +243,7 @@ def test_refresh_detects_new_body_same_id_without_losing_old_version(tmp_path):
         downloads = 0
         def resolve_security(self, query):
             return Security('600519', '测试公司', 'fixtureorg', 'sse')
-        def list_announcements(self, security, limit=10):
+        def list_announcements(self, security, limit=10, page=1, days=180):
             return [{'announcementId': 'same-id', 'announcementTitle': '回购进展',
                      'adjunctUrl': 'finalpage/fixture.pdf', 'announcementTime': 1000}]
         def download_pdf(self, relative):
@@ -260,6 +260,31 @@ def test_refresh_detects_new_body_same_id_without_losing_old_version(tmp_path):
     assert service.fetch('600519', refresh=True)['new'] == 1
     assert service.store.query('600519')[1] == 2
     assert service.fetch('600519', refresh=True)['new'] == 0
+
+
+def test_automatic_source_check_is_persistent_and_manual_refresh_bypasses_ttl(tmp_path):
+    from backend.app.intel.models import Security
+    from backend.app.intel.service import IntelService
+    class CountingAdapter:
+        source='fixture'
+        calls=0
+        def resolve_security(self, query):
+            return Security('600519','测试公司','fixtureorg','sse',security_id='CN_A:SSE:600519')
+        def list_announcements(self, security, limit=10, page=1, days=180):
+            from backend.app.intel.adapter import AnnouncementPage
+            self.calls+=1
+            return AnnouncementPage([],source_total=0)
+        def download_pdf(self, relative): raise AssertionError('empty metadata must not download')
+        def article_url(self, relative): return relative
+    path=tmp_path/'check-cache.sqlite3';adapter=CountingAdapter();store=ContentStore(path)
+    service=IntelService(store,adapter)
+    first=service.fetch('600519',automatic=True)
+    assert first['cache_hit'] is False and first['days']==180 and adapter.calls==1
+    reopened=IntelService(ContentStore(path),adapter)
+    second=reopened.fetch('600519',automatic=True)
+    assert second['cache_hit'] is True and second['checked_recently'] is True and adapter.calls==1
+    third=reopened.fetch('600519',automatic=False)
+    assert third['cache_hit'] is False and adapter.calls==2
 
 
 @pytest.mark.parametrize('url', ['http://www.tgb.cn/a/123', 'https://127.0.0.1/a/123',

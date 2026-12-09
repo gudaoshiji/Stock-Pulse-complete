@@ -37,18 +37,38 @@ class IntelService:
             # Persist a bounded status, not exception contents that may include external data.
             return "", f"parse_error:{type(exc).__name__}"
 
-    def fetch(self, query: str, limit: int = 10, refresh: bool = False, market: str = '') -> dict:
+    def fetch(self, query: str, limit: int = 10, refresh: bool = False, market: str = '',
+              page: int = 1, days: int = 180, automatic: bool = False,
+              check_interval_seconds: int = 300) -> dict:
         security = self.adapter.resolve_security(query, market) if market else self.adapter.resolve_security(query)
         identity=identify_security(security.stock_code,'港股' if security.exchange=='HKEX' else 'A股',security.org_id,self.adapter.source)
         market_value=security.market or identity[0]
         exchange_value=security.exchange or identity[1]
         security_id=security.security_id or identity[2]
         aliases=set(security.aliases or (security.stock_code,))
-        metadata = self.adapter.list_announcements(security, limit=limit)
+        limit=max(1,min(int(limit),10));page=max(1,min(int(page),10_000));days=max(1,min(int(days),365))
+        cached_check=self.store.source_check_details(
+            self.adapter.source,security_id,page,days,check_interval_seconds) if automatic else None
+        if cached_check and cached_check.get('source_total') is not None:
+            return {"query":query,"stock_code":security.stock_code,"company_name":security.company_name,
+                    "source":self.adapter.source,"market":market_value,"exchange":exchange_value,
+                    "security_id":security_id,"security_aliases":sorted(aliases),"total":0,"new":0,
+                    "duplicate":0,"failed":0,"fetched":0,"inserted":0,"skipped":0,"items":[],
+                    "page":page,"days":days,"source_total":cached_check.get('source_total'),
+                    "has_more":bool(cached_check.get('has_more')),
+                    "cache_hit":True,"checked_recently":True}
+        metadata = self.adapter.list_announcements(security, limit=limit, page=page, days=days)
+        source_total=getattr(metadata,'source_total',None)
+        has_more=getattr(metadata,'has_more',None)
+        if has_more is None:
+            has_more=len(metadata)==limit
+        self.store.mark_source_check(self.adapter.source,security_id,page,days,source_total,has_more)
         result = {"query": query, "stock_code": security.stock_code, "company_name": security.company_name,
                   "source": self.adapter.source, "market": market_value, "exchange": exchange_value,
                   "security_id": security_id, "security_aliases": sorted(aliases),
-                  "total": len(metadata), "new": 0, "duplicate": 0, "failed": 0,
+                  "total": len(metadata), "source_total":source_total,"has_more":bool(has_more),
+                  "page":page,"days":days,"cache_hit":False,"checked_recently":False,
+                  "new": 0, "duplicate": 0, "failed": 0,
                   "items": []}
         for record in metadata:
             if not isinstance(record, dict):

@@ -103,6 +103,16 @@ class ContentStore:
             alias TEXT NOT NULL, normalized_code TEXT NOT NULL,
             alias_market TEXT NOT NULL DEFAULT '', alias_exchange TEXT NOT NULL DEFAULT '',
             PRIMARY KEY(security_id,alias))''')
+        conn.execute('''CREATE TABLE IF NOT EXISTS intel_source_checks (
+            source TEXT NOT NULL, security_id TEXT NOT NULL, page INTEGER NOT NULL,
+            days INTEGER NOT NULL, checked_at TEXT NOT NULL, source_total INTEGER,
+            has_more INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY(source,security_id,page,days))''')
+        check_columns={r[1] for r in conn.execute('PRAGMA table_info(intel_source_checks)')}
+        if 'source_total' not in check_columns:
+            conn.execute('ALTER TABLE intel_source_checks ADD COLUMN source_total INTEGER')
+        if 'has_more' not in check_columns:
+            conn.execute('ALTER TABLE intel_source_checks ADD COLUMN has_more INTEGER NOT NULL DEFAULT 0')
         conn.execute('CREATE INDEX IF NOT EXISTS intel_stock_time ON intel_documents(stock_code,published_at)')
         conn.execute('CREATE INDEX IF NOT EXISTS intel_market_time ON intel_documents(market,exchange,published_at)')
         conn.execute('CREATE INDEX IF NOT EXISTS intel_alias_code ON intel_security_aliases(normalized_code,exchange)')
@@ -167,6 +177,36 @@ class ContentStore:
                         ON CONFLICT(security_id,alias) DO UPDATE SET normalized_code=excluded.normalized_code,
                         alias_market=excluded.alias_market,alias_exchange=excluded.alias_exchange''',
                         (row['security_id'],row['market'],row['exchange'],alias,normalized,alias_market,alias_exchange))
+
+    def source_check_details(self, source, security_id, page, days, max_age_seconds, now=None):
+        now = now or datetime.now(timezone.utc)
+        with self.connect() as conn:
+            row=conn.execute('''SELECT checked_at,source_total,has_more FROM intel_source_checks
+                WHERE source=? AND security_id=? AND page=? AND days=?''',
+                (source,security_id,page,days)).fetchone()
+        if not row:
+            return False
+        try:
+            checked=datetime.fromisoformat(row['checked_at'].replace('Z','+00:00'))
+            if checked.tzinfo is None:
+                checked=checked.replace(tzinfo=timezone.utc)
+            age=(now-checked.astimezone(timezone.utc)).total_seconds()
+            return dict(row) if 0 <= age < max_age_seconds else None
+        except (ValueError,TypeError):
+            return None
+
+    def source_check_recent(self, source, security_id, page, days, max_age_seconds, now=None):
+        return self.source_check_details(source,security_id,page,days,max_age_seconds,now) is not None
+
+    def mark_source_check(self, source, security_id, page, days, source_total=None, has_more=False, checked_at=None):
+        checked_at=checked_at or datetime.now(timezone.utc).isoformat()
+        with self.connect() as conn:
+            conn.execute('''INSERT INTO intel_source_checks
+                (source,security_id,page,days,checked_at,source_total,has_more)
+                VALUES (?,?,?,?,?,?,?) ON CONFLICT(source,security_id,page,days)
+                DO UPDATE SET checked_at=excluded.checked_at,source_total=excluded.source_total,
+                has_more=excluded.has_more''',
+                (source,security_id,page,days,checked_at,source_total,int(bool(has_more))))
 
     @staticmethod
     def _upgrade_documents(conn):

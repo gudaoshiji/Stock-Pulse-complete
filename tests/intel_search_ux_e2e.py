@@ -52,20 +52,19 @@ def run():
         assert list_result and list_result['items'],'Selected stock list must be filtered by exact security_id'
         assert all(row['security_id']=='CN_A:SSE:600519' for row in list_result['items']),'No other market/security may leak into selected stock results'
         assert any(method=='POST' and '/api/intel/securities/search' in url for method,url in api_calls)
-        assert not any(method=='POST' and url.endswith('/api/intel/fetch') for method,url in api_calls),'Existing local news should prevent redundant collection'
+        selection_fetch=next((entry for entry in reversed(api_calls) if entry[0]=='POST' and entry[1].endswith('/api/intel/fetch')),None)
+        assert selection_fetch,'Selecting a stock should check the source even when local rows already exist'
         expect(page.locator('#intel-fetch')).to_be_visible()
-        expect(page.locator('.intel-relevance-badge').first).to_contain_text('相关')
-        checks.append('live-candidate-loads-exact-security-and-explainable-scores')
+        checks.append('live-candidate-loads-exact-security-and-checks-for-new-source-data')
 
         page.locator('#intel-sort').select_option('relevance')
         expect(page.locator('#intel-workspace')).to_have_attribute('aria-busy','false')
-        expect(page.locator('.intel-relevance-badge').first).to_be_visible()
         ranked=next((data for url,data in reversed(intel_responses) if 'sort=relevance' in url),None)
         assert ranked and all('relevance_breakdown' in row and 'freshness_score' in row for row in ranked['items'])
         scores=[row['relevance_score'] for row in ranked['items']]
         assert scores==sorted(scores,reverse=True)
         assert all(row['relevance_breakdown']['popularity']['status']=='not_available' for row in ranked['items'])
-        checks.append('relevance-sort-is-descending-and-explains-evidence-without-fake-heat')
+        checks.append('optional-relevance-sort-is-descending-without-score-clutter')
 
         page.locator('#symbol').fill('万达')
         expect(page.locator('#suggestions button').nth(2)).to_be_visible(timeout=30000)

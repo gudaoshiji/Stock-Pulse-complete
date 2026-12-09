@@ -31,6 +31,9 @@ class FetchRequest(BaseModel):
     url: str = Field(default='', max_length=2048)
     refresh: bool = False
     market: Literal['', 'CN_A', 'CN_NEEQ', 'HK'] = ''
+    page: int = Field(default=1, ge=1, le=10_000)
+    days: int = Field(default=180, ge=1, le=365)
+    automatic: bool = False
 
 
 class SecuritySearchRequest(BaseModel):
@@ -55,7 +58,8 @@ def fetch(request: FetchRequest):
         raise HTTPException(409, '已有采集任务运行中，请稍后重试')
     try:
         if request.source == 'cninfo':
-            return service.fetch(request.query, request.limit, request.refresh, request.market)
+            return service.fetch(request.query, request.limit, request.refresh, request.market,
+                                 request.page, request.days, request.automatic)
         item = asyncio.run(JuFlowPageAdapter(request.url).fetch_content())
         inserted, doc_id = service.store.ingest(item)
         return {'source': item.source, 'query': request.query, 'total': 1, 'new': int(inserted),

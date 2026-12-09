@@ -2,7 +2,7 @@ import json
 import re
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urljoin
 from urllib.request import Request, urlopen
@@ -16,11 +16,20 @@ class SourceError(RuntimeError):
     pass
 
 
+class AnnouncementPage(list):
+    """List-compatible page that also carries source pagination metadata."""
+
+    def __init__(self, rows, source_total=None):
+        super().__init__(rows)
+        self.source_total = source_total
+        self.has_more = source_total is not None and source_total > len(rows)
+
+
 class SourceAdapter(Protocol):
     source: str
 
     def resolve_security(self, query: str, market: str = '') -> Security: ...
-    def list_announcements(self, security: Security, limit: int = 10) -> list[dict]: ...
+    def list_announcements(self, security: Security, limit: int = 10, page: int = 1, days: int = 180) -> list[dict]: ...
     def download_pdf(self, relative_url: str) -> bytes: ...
     def published_at(self, epoch_ms: int | str | None) -> str: ...
     def article_url(self, relative_url: str) -> str: ...
@@ -176,16 +185,21 @@ class CNINFOAdapter:
                         column=row['column'],market=row['market'],exchange=row['exchange'],security_id=row['security_id'],
                         aliases=tuple(sorted(aliases)),query_alias=original,alias_exchanges=alias_exchanges)
 
-    def list_announcements(self, security: Security, limit: int = 10) -> list[dict]:
+    def list_announcements(self, security: Security, limit: int = 10, page: int = 1, days: int = 180) -> list[dict]:
         limit = max(1, min(int(limit), 10))
+        page = max(1, min(int(page), 10_000))
+        days = max(1, min(int(days), 365))
+        today = date.today()
+        start_date = (today - timedelta(days=days)).isoformat()
+        end_date = today.isoformat()
         form = {
             "stock": f"{security.stock_code},{security.org_id}",
             "tabName": "fulltext",
             "pageSize": str(limit),
-            "pageNum": "1",
+            "pageNum": str(page),
             "column": security.column,
             "category": "",
-            "seDate": "",
+            "seDate": f"{start_date}~{end_date}",
             "isHLtitle": "false",
             "sortName": "time",
             "sortType": "desc",
@@ -196,10 +210,15 @@ class CNINFOAdapter:
             raise SourceError("CNINFO 公告响应格式无效") from exc
         records = payload.get("announcements") if isinstance(payload, dict) else None
         if records is None and isinstance(payload, dict) and payload.get('totalAnnouncement') == 0:
-            return []
+            return AnnouncementPage([], source_total=0)
         if not isinstance(records, list):
             raise SourceError("CNINFO 公告响应缺少 announcements 列表")
-        return records
+        total = payload.get('totalAnnouncement')
+        try:
+            total = int(total) if total is not None else None
+        except (TypeError, ValueError):
+            total = None
+        return AnnouncementPage(records, source_total=total)
 
     def download_pdf(self, relative_url: str) -> bytes:
         if not isinstance(relative_url, str) or not relative_url.startswith("finalpage/") or ".." in relative_url:

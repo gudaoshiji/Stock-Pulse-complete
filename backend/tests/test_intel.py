@@ -44,7 +44,7 @@ def test_fetch_metrics_duplicate_and_explicit_parse_failure(tmp_path):
         def resolve_security(self, query):
             from backend.app.intel.models import Security
             return Security("600519", "贵州茅台", "gssh0600519", "sse")
-        def list_announcements(self, security, limit=10):
+        def list_announcements(self, security, limit=10, page=1, days=180):
             return [{"announcementId": "1", "announcementTitle": "年度报告", "adjunctUrl": "finalpage/a.pdf", "announcementTime": 1000},
                     {"announcementId": "2", "announcementTitle": "无正文", "adjunctUrl": "finalpage/b.pdf", "announcementTime": 2000}]
         def download_pdf(self, path):

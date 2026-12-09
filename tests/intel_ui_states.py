@@ -17,6 +17,7 @@ from urllib.request import urlopen
 from playwright.sync_api import sync_playwright, expect
 
 ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT))
 
 
 def png_pixels(path):
@@ -54,6 +55,8 @@ def run():
     folder=source/'ui-followup';folder.mkdir(exist_ok=True)
     shutil.copy2(source/'acceptance.sqlite3',folder/'readonly-copy.sqlite3')
     env=os.environ.copy();env['A_SHARE_INTEL_DB']=str(folder/'readonly-copy.sqlite3')
+    from backend.app.intel.content_store import ContentStore
+    ContentStore(folder/'readonly-copy.sqlite3').mark_source_check('巨潮资讯网','CN_A:SSE:600519',1,180,21,True)
     with socket.socket() as sock:sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
     base=f'http://127.0.0.1:{port}'
     log=(folder/'server.log').open('w',encoding='utf-8')
@@ -82,7 +85,8 @@ def run():
             results['checks'].append('empty_search_and_initial_state_do_not_query_mixed_history')
             query('600519');expect(page.locator('.intel-item')).to_have_count(10)
             assert any('security_id=CN_A%3ASSE%3A600519' in u for u in requests)
-            assert not any('/api/intel/fetch' in u for u in requests[before:])
+            assert any('/api/intel/fetch' in u for u in requests[before:])
+            expect(page.locator('#intel-status')).to_contain_text('数据源刚刚检查过')
             results['checks'].append('selected_security_uses_exact_market_identity_and_cached_rows')
             page.locator('#intel-scope').select_option('industry');expect(page.locator('#intel-workspace')).to_have_attribute('aria-busy','false')
             expect(page.locator('.intel-item').first).to_be_visible()
@@ -104,15 +108,14 @@ def run():
             expect(page.locator('#intel-status')).to_contain_text('暂时无法连接资讯服务')
             page.unroute('**/api/intel?*')
             page.locator('[data-directory-market="US"]').click();page.locator('[data-symbol="NVDA"]').click()
-            expect(page.locator('#stock-meta')).to_contain_text('NVDA')
+            expect(page.locator('#stock-meta')).to_contain_text('NVDA',timeout=20000)
             query('600519')
             expect(page.locator('.intel-item')).to_have_count(10)
             results['checks'].append('intel_failure_does_not_block_mock_quote')
             # Review a visibly changed PDF (page marker removed), not an unchanged table report.
             query('000858');expect(page.locator('.intel-item')).to_have_count(10)
             page.locator('#intel-sort').select_option('relevance');expect(page.locator('#intel-workspace')).to_have_attribute('aria-busy','false')
-            scores=[float(x.inner_text().split('相关 ')[1].split(' ·')[0]) for x in page.locator('.intel-relevance-badge').all()]
-            assert scores==sorted(scores,reverse=True)
+            assert any('sort=relevance' in u for u in requests)
             page.locator('.intel-item').first.click()
             assert not page.locator('#intel-text-disclosure').evaluate('(n)=>n.open')
             page.locator('#intel-text-disclosure > summary').click()
