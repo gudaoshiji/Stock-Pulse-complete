@@ -1,4 +1,8 @@
+本次第二次作业的最终四项要求及实际结果见[FINAL_COURSE_ACCEPTANCE.md](../FINAL_COURSE_ACCEPTANCE.md)。以下保留第一次作业历史要求，不代表当前线上部署状态。
+
 # 课程要求对照
+
+以下编号保留第一次课程的历史要求；其中“待验证/待交付”是当时状态。当前分支第二次课程的CP1–CP3实际结果、启动限制及发布结论以[发布前审查](../RELEASE_READINESS_REVIEW.md)和[README](../README.md)为准；不据此推断本分支已经部署。
 
 1. Vibe Coding 可运行的前后端分离项目：frontend 与 backend 分目录，独立开发进程，真实 HTTP JSON API。
 2. 股票输入→后端返回→前端展示：app.js / api.js / main.py / data.py / chart.js；Mock 数据明确标记。

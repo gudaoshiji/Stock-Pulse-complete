@@ -26,10 +26,13 @@ with sync_playwright() as p:
     page.locator('#chart').hover(position={'x':200,'y':100});expect(page.locator('#readout')).to_contain_text('收')
     page.locator('#colors').click();expect(page.locator('#color-label')).to_have_text('绿涨红跌')
     page.locator('#theme').click();expect(page.locator('body')).to_have_class('reverse dark');page.locator('#theme').click()
-    page.locator('#symbol').fill('ZZZZ');page.locator('#symbol').press('Enter');expect(page.locator('#notice')).to_contain_text('暂不支持');expect(page.locator('#stock-meta')).to_contain_text('NVDA')
+    page.locator('#symbol').fill('不存在的资讯关键词abcdef');expect(page.locator('#search-form button[type=submit]')).to_be_enabled()
+    with page.expect_response(lambda r:'/api/intel?query=' in r.url,timeout=20000):page.locator('#search-form button[type=submit]').click()
+    expect(page.locator('#intel-workspace')).to_have_attribute('aria-busy','false')
+    expect(page.locator('#intel-status')).to_contain_text('没有找到本地相关记录');expect(page.locator('#stock-meta')).to_contain_text('NVDA')
     page.locator('#symbol').fill('');page.locator('#symbol').press('Enter');expect(page.locator('#notice')).to_contain_text('请输入')
-    page.locator('#symbol').fill('苹果');expect(page.locator('#suggestions')).to_contain_text('AAPL');page.locator('#suggestions button').first.click();expect(page.locator('#stock-meta')).to_contain_text('AAPL')
-    page.route('**/api/v1/stocks/TSLA/quote',lambda r:r.abort());page.locator('[data-symbol="TSLA"]').click();expect(page.locator('#market-notice')).to_contain_text('无法连接');expect(page.locator('#stock-meta')).to_contain_text('AAPL');page.unroute('**/api/v1/stocks/TSLA/quote');page.locator('#market-notice').get_by_role('button',name='重试').click();expect(page.locator('#stock-meta')).to_contain_text('TSLA')
+    prior_fetches=page.evaluate("performance.getEntriesByType('resource').filter(x=>x.name.includes('/api/intel/fetch')).length");page.locator('#symbol').fill('苹果');expect(page.locator('#suggestions')).to_contain_text('AAPL');page.locator('#suggestions button').first.click();expect(page.locator('#stock-meta')).to_contain_text('AAPL');expect(page.locator('#intel-status')).to_contain_text('Mock 行情样本');assert page.evaluate("performance.getEntriesByType('resource').filter(x=>x.name.includes('/api/intel/fetch')).length")==prior_fetches
+    page.locator('[data-directory-market="US"]').click();page.route('**/api/v1/stocks/TSLA/quote',lambda r:r.abort());page.locator('[data-symbol="TSLA"]').click();expect(page.locator('#market-notice')).to_contain_text('无法连接');expect(page.locator('#stock-meta')).to_contain_text('AAPL');page.unroute('**/api/v1/stocks/TSLA/quote');page.locator('#market-notice').get_by_role('button',name='重试').click();expect(page.locator('#stock-meta')).to_contain_text('TSLA')
     page.locator('[data-symbol="AAPL"]').click();expect(page.locator('#stock-meta')).to_contain_text('AAPL');page.locator('[data-range="1D"]').click();expect(page.locator('[data-range="1D"]')).to_have_attribute('aria-pressed','true');page.locator('[data-mode="area"]').click();page.locator('#colors').click();page.locator('#chart').hover(position={'x':300,'y':120});page.locator('h1').hover()
     assert any('/quote' in u for u in successful) and any('/history' in u for u in successful)
     if os.getenv('SCREENSHOT_DIR'):
