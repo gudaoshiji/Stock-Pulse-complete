@@ -2,10 +2,10 @@
 
 Pulse 是前后端分离的中文股票行情与场外信息课程项目：FastAPI + 原生 JavaScript/CSS/SVG，无前端构建步骤。
 
-- **main / v1.0.0**：第一次课程交付，行情全部为可复现教学 Mock。
-- **feature/a-share-intel**：本次“A股场外信息源接入与清洗”作业；保留原行情，新增真实公告采集、SQLite、基础候选标签与清洗对照。审查基线 `4633153`；建议版本 `v1.1.0-rc.1`，尚未创建该标签。
-- [既有在线演示](http://bupt.ibyteai.com:22988/) 是项目所有者提供的 **V1 Mock** 地址，本分支没有部署到该站点，不应在该站点公开未获授权的正文。
-
+- **main / v1.1.0**：第二次课程作业交付代码，真实巨潮公告采集、清洗、SQLite 去重入库、前端对照和可选相关性排序。本地最终验收通过，学校服务器由项目所有者手动部署。
+- **v1.0.0**：第一次课程 Mock 稳定版，原标签和代码保留供回滚。
+- **feature/a-share-intel**：保留本次开发历史；`feature/real-data` 独立保存，未合并。
+- [原学校网站地址](http://bupt.ibyteai.com:22988/) 沿用不变。本次未向服务器部署，不能把该网址当作新版已经上线的证据。
 行情始终是 Mock；场外信息来自实际巨潮公告或已验证的公开文章接口，两者在页面分区标识。候选标签仅说明文本关联，不代表市场影响或投资建议。
 
 ## 本地启动（本分支推荐入口）
@@ -30,9 +30,9 @@ export A_SHARE_INTEL_DB="$PWD/.run/data/stock_intel.sqlite3"
 bash scripts/start.sh
 ```
 
-若从Windows导出压缩包到Linux，请保持脚本LF换行：本轮`git -c core.autocrlf=false archive --format=tar --output=release.tar 4633153`验证可用；默认Windows归档配置曾将脚本导出为CRLF，导致Bash退出。也可以直接运行`.venv/bin/python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000`。源码脚本本身是LF，本轮未改启动代码。
+若从Windows导出压缩包到Linux，请保持脚本LF换行：本轮`git -c core.autocrlf=false archive --format=tar --output=release.tar v1.1.0`验证可用；默认Windows归档配置曾将脚本导出为CRLF，导致Bash退出。也可以直接运行`.venv/bin/python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000`。源码脚本本身是LF，本轮未改启动代码。
 
-打开 [http://127.0.0.1:8000/](http://127.0.0.1:8000/)；FastAPI 同时提供前端静态文件及 REST API，数据与前端源码仍分离。默认监听回环地址，Ctrl+C停止。首次启动自动创建父目录和4张场外信息表，无需导入真实样本或手工建表。空库能正常打开首页、行情和信息查询。
+打开 [http://127.0.0.1:8000/](http://127.0.0.1:8000/)；FastAPI 同时提供前端静态文件及 REST API，数据与前端源码仍分离。默认监听回环地址，Ctrl+C停止。首次启动自动创建父目录和 SQLite 场外信息数据表，无需导入真实样本或手工建表。空库能正常打开首页、行情和信息查询。
 
 `A_SHARE_INTEL_DB`不设时默认`backend/data/a_share_intel.sqlite3`；推荐使用上述`.run/`路径，将数据库、日志及可能的SQLite附属文件一起留在Git忽略目录。`.env.example`仅是变量说明，程序**不会自动读取`.env`**，须使用当前终端环境变量或经审查的服务配置。
 
@@ -76,7 +76,7 @@ python -m pytest backend/tests research/juflow/test_intel_pipeline.py -q
 python scripts/smoke.py
 ```
 
-上述46项测试和smoke不需要私有历史样本。Windows新环境实测均通过；本地WSL挂载盘环境46项通过，但smoke约6秒的就绪窗口不足而失败，另用60秒窗口运行原启动脚本于13.8秒就绪并通过实际HTTP检查。不要将smoke失败记为通过，或将其与源端采集超时混淆。若已装Node，可运行`npm --prefix frontend run check`，不是网页启动必需条件。原行情浏览器回归需要Chromium，先启动本地服务：
+当前本地回归为58项通过；本次贵州茅台空库获取、重复入库、相关性排序及桌面/移动端浏览器验收通过。上述 pytest 不需要私有历史样本；smoke 的历史 WSL 就绪窗口不足问题仍见审查报告。不要将smoke失败记为通过，或将其与源端采集超时混淆。若已装Node，可运行`npm --prefix frontend run check`，不是网页启动必需条件。原行情浏览器回归需要Chromium，先启动本地服务：
 
 ```bash
 python -m playwright install chromium
@@ -102,6 +102,6 @@ research/   历史研究代码/报告；private子目录不发布
 docs/       API、架构、启动/部署与回滚说明
 ```
 
-JuFlow MIT源码、固定版本和本地改动说明保存在`backend/app/intel/vendor/juflow/`，源码许可不等于网站内容转载许可。真实场外数据只做本地课程研究；**当前没有公开正文授权或API认证**，不要把本分支和真实库直接放到公网。学校服务器预检、离线依赖、个人访问及回滚方案见[docs/deployment.md](docs/deployment.md)，文档中的方案本轮未在学校服务器执行。
+JuFlow MIT源码、固定版本和本地改动说明保存在`backend/app/intel/vendor/juflow/`；目前按证券动态获取的来源为巨潮，JuFlow限定链接采集仅保留后端和研究用途。源码许可不等于网站内容转载许可。**公开正文展示及长期缓存许可尚未确认，API没有身份认证**；真实数据库、PDF、截图和原始实验响应不提交公开仓库。手动增量部署命令及回滚见[docs/manual-deployment.md](docs/manual-deployment.md)，旧预案[docs/deployment.md](docs/deployment.md)保留历史背景。
 
-`feature/real-data`仍独立，Alpha Vantage真实行情授权问题不属于本次作业，不合并该分支。`v1.0.0`和main保留；既有研究成果不删除。建议仅将本分支作为候选代码归档；公开数据服务需另行解决授权和访问控制。
+`feature/real-data`仍独立，Alpha Vantage真实行情授权问题不属于本次作业，不合并该分支。`v1.0.0`保留；本次代码合并main并发布`v1.1.0`，不表示服务器或内容授权已通过。最终四项验收、局限和本地截图路径见[FINAL_COURSE_ACCEPTANCE.md](FINAL_COURSE_ACCEPTANCE.md)。

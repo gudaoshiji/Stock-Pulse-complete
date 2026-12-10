@@ -109,3 +109,10 @@ Codex 打开项目后优先运行本地服务与 Playwright，修复实际 UI/�
 **新三板边界**：额外探测多组83/87/43旧码，公告`secCode`均映射到920xxx北交所代码，CNINFO的`neeq/third`参数为0；当前独立`CN_NEEQ`真实入库为0。系统支持已验证历史码到现行BSE身份的安全解析及别名查询，但不宣称已验证当前新三板公告覆盖。没有为弥补来源空缺接入其他网站。
 
 数据库迁移实测用旧库副本、逐行比较id/代码/标题/raw/clean一致、SQLite完整性ok、自动bak存在；原文件不变。`python -m pytest backend/tests research/juflow/test_intel_pipeline.py -q`为50 passed（1既有弃用警告）；前端4模块语法通过；`tests/intel_ui_states.py`6组通过，原行情`tests/e2e.py`通过，市场E2E浏览器错误0。原始正文/PDF只留在.gitignore目录并有本机截图，不随提交。
+
+
+## 2026-12-10 第二次作业最终整理
+
+本轮不新增业务功能。`python -m pytest -q`实测58 passed；`python -m pip check`通过；三个前端模块语法检查通过。`python research/final_course_acceptance.py`从新空库真实获取600519共10条、重抓新增0重复10，并验证raw/clean、关键词、本地相关性排序和桌面/移动端布局。该脚本调用的`tests/e2e.py`也通过。完整结果和真实截图位置见[FINAL_COURSE_ACCEPTANCE.md](FINAL_COURSE_ACCEPTANCE.md)。
+
+用户要求自行部署后停止SSH操作；未在服务器安装/上传/切换服务。`docs/manual-deployment.md`提供基于历史`.venv`和`manage.sh`的预检、旁路升级与回滚命令；历史未确认的服务器绝对目录和监听端口不会编造。代码发布不等于在线部署完成，公开正文许可仍未确认。
