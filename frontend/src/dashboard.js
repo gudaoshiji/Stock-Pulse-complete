@@ -31,7 +31,9 @@ function summary() {
     const f=document.createElement('div');f.append(text('dt',k),text('dd',v));return f;
   }));
   const label={network:'真实日线',cache:'真实日线 · 本地缓存',stale:'更新失败 · 旧缓存'}[data.status];
-  $('daily-source').textContent=[data.source,label,data.adjustment,'收盘 '+b.date,'获取 '+data.fetched_at.slice(5,16).replace('T',' ')+' 北京时间'].join('  ·  ');
+  const source=$('daily-source');
+  source.replaceChildren(text('span',[data.source,label,data.adjustment].join(' · ')),text('span','收盘 '+b.date),
+    text('span','获取 '+data.fetched_at.slice(5,16).replace('T',' ')+' 北京时间'));
   $('daily-source').className=data.status==='stale'?'warning':'';
 }
 function legend(b) {
@@ -46,7 +48,7 @@ function legend(b) {
   $('daily-readout').replaceChildren(ohlc,indicators);
 }
 function range(n) {
-  days=n;renderEvents();
+  days=n;focus=-1;activeItem=null;renderEvents();if(chart)legend(bars.at(-1));
   for(const button of document.querySelectorAll('[data-days]'))button.setAttribute('aria-pressed',String(+button.dataset.days===n));
   if(!chart)return;
   const start=data.bars[Math.max(0,data.bars.length-(n||data.bars.length))].date;
@@ -202,7 +204,7 @@ function renderEvents(){
     const b=text('button','');
     b.className='day-event';b.dataset.id=e.item.id;b.dataset.date=e.anchor||'';
     b.setAttribute('aria-pressed',String(activeItem===e.item.id));
-    const title=e.item.title.replace(/^.+?[：:]/,prefix=>prefix.includes(data.name)?'':prefix);
+    const title=e.item.title;
     b.append(text('small',displayTime(e.item)),text('strong',title),
       text('small',e.anchor?'关联交易日  '+(e.tradingDay||e.anchor):'暂无可关联日线'));
     if(e.item.id===activeItem){

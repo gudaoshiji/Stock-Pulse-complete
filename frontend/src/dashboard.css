@@ -88,3 +88,10 @@
  .daily-meta>div{flex-direction:column}
  #daily #layers button{padding:5px 7px}
 }
+
+#daily-source span{display:inline-block}
+#daily-source span+span::before{content:' · ';white-space:pre}
+@media(max-width:710px){
+ #daily-source span{display:block}
+ #daily-source span+span::before{content:''}
+}

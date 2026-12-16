@@ -44,4 +44,3 @@ def history(symbol: str, range: Range = '1D'):
 # Mount after API routes; separate frontend source is served as native ES modules.
 frontend = Path(__file__).resolve().parents[2] / 'frontend'
 app.mount('/',StaticFiles(directory=frontend,html=True),name='frontend')
-

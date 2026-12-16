@@ -17,7 +17,7 @@ function notice(message='',error=false,retry=false,where='market-notice'){
   for(const id of ['notice','market-notice']){const n=$(id);n.replaceChildren();n.hidden=id!==where||!message;n.classList.toggle('error',error);if(id!==where||!message)continue;n.append(document.createTextNode(message));if(retry){const b=node('button','','重试');b.type='button';b.onclick=()=>load(...state.lastAttempt);n.append(b);}}
 }
 function marketUnavailable(security,message,retry=false){const box=$('market-unavailable');box.replaceChildren(node('span','',`${security.company_name||security.name} · ${security.stock_code||security.symbol} · ${marketLabel(security)}：${message}`));if(retry){const button=node('button','','重试行情查询');button.type='button';button.onclick=()=>{if(state.lastAttempt)load(...state.lastAttempt);};box.append(document.createTextNode(' '),button);}box.hidden=false;$('market').dataset.unavailable='true';}
-function buttons(){document.querySelectorAll('[data-range]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.range===state.range)));document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===state.mode)));document.querySelectorAll('.watch').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.symbol===state.symbol)));}
+function buttons(){document.querySelectorAll('[data-range]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.range===state.range)));document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===state.mode)));document.querySelectorAll('.watch').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.identity===selected?.security_id||(!selected&&b.dataset.symbol===state.symbol))));}
 function render(){const q=state.quote;if(!q)return;$('stock-meta').textContent=`${q.symbol} · ${marketName[q.exchange]||q.exchange} · ${q.is_index?'指数':q.currency}`;$('stock-name').textContent=q.name;$('price').textContent=fmt(q.price);$('change').textContent=`${signed(q.change)} (${signed(q.change_pct)}%)`;$('change').className=`change ${direction(q.change)}`;$('asof').textContent=`${q.is_index?'指数点位':q.currency} · 模拟样本 ${q.as_of.replace('T',' ')}（当地时间） · 非实时行情`;
   const metrics=[['今开',fmt(q.open)],['昨收',fmt(q.prev_close)],['最高',fmt(q.high)],['最低',fmt(q.low)],['模拟成交量',compact(q.volume)],['模拟成交额',compact(q.turnover)],['市盈率 P/E',fmt(q.pe)],['总市值',compact(q.market_cap)]];$('metrics').replaceChildren(...metrics.map(([k,v])=>{const d=node('div','metric');d.append(node('dt','',k),node('dd','',v));return d;}));chart.setData(state.history.points,state.mode,q.change>=0);buttons();}
 async function load(raw,range=state.range,origin='market',scroll=false){
@@ -79,7 +79,7 @@ function isDaily(s){
   return s && s.kind!=='mock' && s.market==='CN_A' && ['SSE','SZSE'].includes(s.exchange);
 }
 function chooseSecurity(s,scroll=true){
-  state.suggestSeq++; hideSuggestions(); notice('');
+  state.suggestSeq++; hideSuggestions(); notice('');searchButtonState(false);
   state.request?.abort();state.seq++;
   selected=s;
   const symbol=s.stock_code;
@@ -91,8 +91,12 @@ function chooseSecurity(s,scroll=true){
     showDaily(s);
   }else{
     closeDaily();$('legacy').hidden=false;
-    if(s.kind==='mock')load(symbol,state.range,'market',false);
-    else marketUnavailable(s,'该市场暂无真实日线，仍可查看下方公告。');
+    if(s.kind==='mock'){
+      if(!state.quote){$('stock-name').textContent='正在加载模拟行情';$('stock-meta').textContent=symbol;
+        $('price').textContent='—';$('change').textContent='';$('metrics').replaceChildren();chart.setData([],state.mode,false);}
+      load(symbol,state.range,'market',false);
+    }
+    else {state.quote=null;state.history=null;marketUnavailable(s,'该市场暂无真实日线，仍可查看下方公告。');}
   }
   document.dispatchEvent(new CustomEvent('pulse-security-selected',{detail:s}));
   if(scroll)$('market').scrollIntoView({block:'start',behavior:'instant'});
@@ -105,7 +109,7 @@ document.addEventListener('pulse-quote',({detail:s})=>{
 async function suggestions(query){
   const normalized=lookupQuery(query);
   const exact=direct(normalized);
-  if(!demo&&exact)return [exact];
+  if(!demo&&exact)return [picks.find(p=>p.security_id===exact.security_id)||exact];
   if(/^[a-z]+$/i.test(normalized)){
     const us=(await api.search(normalized)).items.filter(s=>s.market==='US'&&s.symbol===normalized.toUpperCase());
     if(us.length)return us.map(mock);
@@ -114,7 +118,7 @@ async function suggestions(query){
   if(items.length)return items.map(s=>({...s,kind:'security'}));
   return (await api.search(normalized)).items.map(s=>!demo&&direct(s.symbol)?equity(s.symbol,s.name):mock(s));
 }
-function renderSuggestions(items,query){const box=$('suggestions');box.replaceChildren();if(!items.length){box.append(node('p','suggestion-empty','未匹配到证券。按 Enter 可搜索本地已采集资讯。'));showSuggestions(true);return;}for(const s of items){const b=node('button','suggestion-option');b.type='button';const title=s.kind==='mock'?`${s.company_name} · ${s.stock_code} · Mock行情样本`:`${s.company_name} · ${s.stock_code}`;b.append(node('strong','',title),node('small','',s.kind==='mock'?'仅提供模拟行情，不是证券目录':marketLabel(s)));b.onclick=()=>chooseSecurity(s);box.append(b);}showSuggestions(true);}
+function renderSuggestions(items,query){const box=$('suggestions');box.replaceChildren();if(!items.length){box.append(node('p','suggestion-empty','未匹配到证券。按 Enter 可搜索本地已采集资讯。'));showSuggestions(true);return;}for(const s of items){const b=node('button','suggestion-option');b.type='button';const title=isDaily(s)&&s.company_name===s.stock_code?'查询沪深日线 · '+s.stock_code:s.kind==='mock'?`${s.company_name} · ${s.stock_code} · Mock行情样本`:`${s.company_name} · ${s.stock_code}`;b.append(node('strong','',title),node('small','',s.kind==='mock'?'仅提供模拟行情，不是证券目录':marketLabel(s)));b.onclick=()=>chooseSecurity(s);box.append(b);}showSuggestions(true);}
 async function suggest(){const query=$('symbol').value.trim();if(query.length<2){hideSuggestions();return;}const seq=++state.suggestSeq;state.search?.abort();const req=new AbortController();state.search=req;try{const items=await suggestions(query);if(!req.signal.aborted&&seq===state.suggestSeq&&$('symbol').value.trim()===query)renderSuggestions(items,query);}catch{if(!req.signal.aborted&&seq===state.suggestSeq&&$('symbol').value.trim()===query){$('suggestions').replaceChildren(node('p','suggestion-empty','证券搜索暂不可用。你仍可按 Enter 搜索本地资讯。'));showSuggestions(true);}}}
 $('symbol').addEventListener('input',()=>{clearTimeout(timer);state.suggestSeq++;state.search?.abort();showSuggestions(false);if(state.pendingSecurity&&$('symbol').value.trim()!==`${state.pendingSecurity.company_name||state.pendingSecurity.name} ${state.pendingSecurity.stock_code||state.pendingSecurity.symbol}`)state.pendingSecurity=null;if($('search-form').dataset.busy==='true')searchButtonState(false);if($('symbol').value.trim().length>=2)timer=setTimeout(suggest,650);});$('symbol').addEventListener('focus',()=>{if($('symbol').value.trim().length>=2)suggest();});$('symbol').addEventListener('keydown',e=>{if(e.key==='Escape')hideSuggestions();if(e.key==='ArrowDown'&&!$('suggestions').hidden){e.preventDefault();$('suggestions').querySelector('button')?.focus();}});
 $('suggestions').addEventListener('keydown',e=>{if(e.key==='Escape'){hideSuggestions();$('symbol').focus();hideSuggestions();}if(['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();const list=[...$('suggestions').querySelectorAll('button')];list[(list.indexOf(document.activeElement)+(e.key==='ArrowDown'?1:-1)+list.length)%list.length]?.focus();}});
@@ -166,7 +170,7 @@ function renderDirectory(){
   document.querySelectorAll('[data-board]').forEach(b=>b.setAttribute('aria-pressed','false'));
   document.querySelector('.board-tabs').hidden=market!=='CN'||demo;
   $('watchlist').replaceChildren(...items.map(s=>{
-    const b=node('button','watch');b.type='button';b.dataset.symbol=s.stock_code;
+    const b=node('button','watch');b.type='button';b.dataset.symbol=s.stock_code;b.dataset.identity=s.security_id;
     b.append(node('small','',s.stock_code+(isDaily(s)?' · 日线':' · Mock')),node('strong','',s.company_name),node('span','watch-price','—'),node('span','watch-status','读取中…'));
     b.onclick=()=>chooseSecurity(s);fillCard(b,s);return b;
   }));

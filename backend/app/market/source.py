@@ -25,7 +25,7 @@ def number(raw):
     if isinstance(raw, bool):
         raise ValueError("invalid number")
     value = float(raw)
-    if not math.isfinite(value) or value < 0:
+    if not math.isfinite(value) or not 0 <= value <= 1e15:
         raise ValueError("invalid number")
     return value
 

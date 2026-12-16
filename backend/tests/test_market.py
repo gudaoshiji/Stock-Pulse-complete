@@ -117,3 +117,26 @@ def test_rollups_cut_at_end_and_recompute(monkeypatch, tmp_path):
     bars = client.get(url+"month").json()["bars"]
     assert len(bars)==3 and bars[1]["open"]==29 and bars[1]["high"]==56
     assert bars[2]["amount"]==sum(x["amount"] for x in series(60)[56:])
+
+
+def test_read_snapshot_does_not_block_refresh(monkeypatch, tmp_path):
+    import sqlite3
+    from contextlib import closing
+    path=tmp_path/"market.db"
+    monkeypatch.setenv("MARKET_DB",str(path))
+    monkeypatch.setattr(store, "download",lambda *args:("A",series(10)))
+    args=resolve("600519")
+    store.history(*args)
+    with closing(sqlite3.connect(path)) as reader:
+        cursor=reader.execute("select * from tx_daily_raw")
+        assert cursor.fetchone()
+        monkeypatch.setattr(store, "download",lambda *args:("A",series(11)))
+        assert len(store.history(*args,refresh=True)[2])==11
+        assert len(cursor.fetchall())==9
+
+
+def test_db_error_is_controlled(tmp_path, monkeypatch):
+    monkeypatch.setenv('MARKET_DB',str(tmp_path))
+    client = TestClient(app)
+    r = client.get('/api/v1/market/600519/daily')
+    assert r.status_code==503 and '数据库' in r.json()['detail']
