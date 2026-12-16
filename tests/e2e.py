@@ -12,7 +12,7 @@ with sync_playwright() as p:
     errors=[]; successful=[]
     page.on('pageerror',lambda e:errors.append(str(e)))
     page.on('response',lambda r:successful.append(r.url) if '/api/v1/' in r.url and r.status==200 else None)
-    page.goto(url)
+    page.goto(url.rstrip('/')+'/?demo=1')
     expect(page.locator('#stock-meta')).to_contain_text('AAPL',timeout=15000)
     original=page.locator('#price').inner_text()
     page.locator('#symbol').fill('nvda');page.locator('#symbol').press('Enter')

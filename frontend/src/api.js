@@ -1,6 +1,6 @@
 // Relative URLs work with the local development proxy and the production server.
 export async function getJSON(path,signal){const timeout=AbortSignal.timeout(15000);const combined=signal?AbortSignal.any([signal,timeout]):timeout;const response=await fetch(`/api/v1${path}`,{signal:combined,headers:{Accept:'application/json'}});if(!response.ok){let message=`请求失败 (${response.status})`;try{const data=await response.json();if(typeof data.detail==='string')message=data.detail;}catch{}const error=new Error(message);error.status=response.status;throw error;}return response.json();}
-export const api={search:(q,signal)=>getJSON(`/stocks/search?q=${encodeURIComponent(q)}`,signal),quote:(s,signal)=>getJSON(`/stocks/${encodeURIComponent(s)}/quote`,signal),history:(s,r,signal)=>getJSON(`/stocks/${encodeURIComponent(s)}/history?range=${r}`,signal)};
+export const api={daily:(code,signal,refresh=false)=>getJSON(`/market/${encodeURIComponent(code)}/daily?refresh=${refresh}`,signal),search:(q,signal)=>getJSON(`/stocks/search?q=${encodeURIComponent(q)}`,signal),quote:(s,signal)=>getJSON(`/stocks/${encodeURIComponent(s)}/quote`,signal),history:(s,r,signal)=>getJSON(`/stocks/${encodeURIComponent(s)}/history?range=${r}`,signal)};
 
 async function intelJSON(path,body){
   const response=await fetch(`/api/intel${path}`,{method:body?'POST':'GET',headers:{Accept:'application/json',...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(body?240000:20000)});

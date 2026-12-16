@@ -1,0 +1,43 @@
+[hidden]{display:none!important}
+#market .wrap{max-width:1480px;padding:26px clamp(16px,3vw,48px) 32px}
+#daily{font-variant-numeric:tabular-nums;color:#eef2f7;min-height:190px}
+.daily-top,.daily-title>div,.daily-meta,.daily-tools,.daily-credit,.daily-actions{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.daily-title>div{justify-content:flex-start;flex-wrap:wrap;gap:9px}
+.daily-title h2{font-size:23px;margin:0;letter-spacing:.01em}
+#daily-code,#daily-metrics dt,.daily-meta,.daily-credit,#daily-readout{font-size:12px;color:#a3aec1}
+#daily-price{font-size:32px;letter-spacing:-.04em}
+#daily-change{font-size:15px;font-weight:600}
+#daily-metrics{flex:1;max-width:650px;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0}
+#daily-metrics dd{margin:1px 0 0;font-size:14px;font-weight:550}
+#daily button{font-size:12px;color:#abb7cb;padding:6px 10px;white-space:nowrap;border-radius:7px}
+.daily-actions{flex-wrap:wrap;gap:6px}
+.daily-actions button{background:#1e2531}
+#daily button:hover,#daily button[aria-pressed=true]{background:#26313f;color:#8ed7ff}
+#daily .warning{color:#ffca77}
+.daily-meta{margin:10px 0 14px;line-height:1.8}
+.daily-meta button{border:1px solid #303743}
+.daily-plot{min-width:0;background:#10141b;border:1px solid #262c36;border-radius:15px;overflow:hidden}
+.daily-tools{border-bottom:1px solid #252c39;padding:10px 12px;flex-wrap:wrap;gap:5px}
+#daily-readout{padding:10px 16px;white-space:pre-wrap;line-height:1.9;color:#c7d0dc}
+#daily-readout span{display:inline-block;margin-right:14px}
+#daily-canvas{height:clamp(440px,55vh,660px);width:100%}
+.daily-credit{border-top:1px solid #252c39;padding:9px 15px;font-size:11px;flex-wrap:wrap}
+.daily-credit a:hover,.hero-disclaimer a:hover{text-decoration:underline}
+@media(max-width:1000px){
+ .daily-top{flex-wrap:wrap}
+ #daily-metrics{order:3;flex-basis:100%;max-width:none}
+}
+@media(max-width:710px){
+ #market{scroll-margin-top:125px}
+ #daily-metrics dd{font-size:12px}
+ #daily-metrics dt{font-size:11px}
+ #daily-price{font-size:25px}
+ .daily-actions{flex-direction:column}
+ .daily-title{flex:1;min-width:0}
+ #daily-change{font-size:12px}
+ #daily-readout{font-size:11px;line-height:1.65;padding:8px}
+ #daily-readout span{margin-right:8px}
+ #daily button{padding:6px 8px}
+ .daily-meta{font-size:11px}
+ .daily-credit{gap:5px}
+}
