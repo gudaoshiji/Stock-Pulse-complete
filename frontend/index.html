@@ -27,13 +27,21 @@
     <div class="daily-plot">
       <div class="daily-tools">
         <div id="daily-ranges"><button data-days="22">1月</button><button data-days="65">3月</button><button data-days="125">半年</button><button data-days="245">1年</button><button data-days="0">全部</button></div>
-        <div id="layers"><button data-layer="ma" aria-pressed="true">MA</button><button data-layer="macd" aria-pressed="true">MACD</button></div>
+        <div id="layers"><button data-layer="ma" aria-pressed="true">MA</button><button data-layer="macd" aria-pressed="true">MACD</button><button data-layer="rsi" aria-pressed="false">RSI</button><button data-layer="boll" aria-pressed="false">BOLL</button><button data-layer="events" aria-pressed="true">公告</button><button data-layer="spikes" aria-pressed="true">放量</button></div>
       </div>
       <div id="daily-readout"></div>
       <div id="daily-canvas" aria-label="日K线、成交量与技术指标，共享时间轴"></div>
       <div class="daily-credit"><span>滚轮缩放 · 拖动平移 · 点击选日</span><a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView Lightweight Charts™ © 2025 TradingView, Inc.</a></div>
     </div>
+    <aside class="day-events">
+      <div class="side-heading"><h3>公告日历</h3><button id="show-all">全部日期</button></div>
+      <div id="selected-day"></div>
+      <div id="event-feed"></div>
+      <a href="#intel" id="event-detail">查看公告详情与原文对照 ↓</a>
+      <p>按北京时间，盘前公告关联当日，盘中、盘后或仅有日期的公告顺延至下一可用交易日。仅表示时间关联。</p>
+    </aside>
   </div>
+  <div id="comparison" aria-live="polite"></div>
 </div>
 <div id="legacy" hidden><div class="eyebrow"><span>股票查询 / 行情概览</span><span class="source"><span class="source-dot"></span>模拟行情</span></div>
 <section class="quote" aria-label="股票报价"><div><div class="meta" id="stock-meta">—</div><h2 id="stock-name">正在加载行情</h2><div class="price-line"><span id="price">—</span><span id="change" class="change">—</span></div><div class="asof" id="asof">教学演示 · 非实时行情</div></div><button id="colors" class="color-toggle" type="button" aria-label="切换涨跌颜色"><span class="dot up"></span><span class="dot down"></span><span id="color-label">红涨绿跌</span></button></section>

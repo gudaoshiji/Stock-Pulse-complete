@@ -1,3 +1,4 @@
+import {align,displayTime,eventMarkers} from './events.js';
 import {api} from './api.js';
 
 const $ = id => document.getElementById(id);
@@ -7,6 +8,9 @@ const compact = n => n==null?'—':n>=1e8?value(n/1e8)+'亿':n>=1e4?value(n/1e4)
 const colors = {ma5:'#ffcb6b',ma10:'#72cfff',ma20:'#cd9aff',ma60:'#f4945f',dif:'#72cfff',dea:'#ffcb6b'};
 let chart, bars=[], active, controller, data, candle, volume, histogram, lines;
 let days=125;
+let feed=null, events=[], markers, focus=-1, activeItem=null;
+Object.assign(colors,{boll_upper:'#daa569',boll_mid:'#93b8eb',boll_lower:'#daa569',rsi14:'#d6a3ff',volume_ma5:'#ffcb6b',volume_ma10:'#72cfff'});
+const group = k=>k.startsWith('ma')?'ma':k.startsWith('boll')?'boll':k.startsWith('volume')?'volume':k==='rsi14'?'rsi':'macd';
 const enabled = key => document.querySelector('[data-layer="'+key+'"]').getAttribute('aria-pressed')==='true';
 function text(tag, content, color){
   const n=document.createElement(tag);
@@ -31,10 +35,11 @@ function summary() {
 }
 function legend(b) {
   const ohlc=text('div',[b.date,'开 '+value(b.open),'高 '+value(b.high),'低 '+value(b.low),'收 '+value(b.close),percent(b.change_pct),'量 '+compact(b.volume)+'股'].join('   '));
+  ohlc.append(text('span','   V5 '+compact(b.volume_ma5)+'   V10 '+compact(b.volume_ma10)));
   const indicators=text('div','');
   for(const [key,color] of Object.entries(colors)) {
-    if(!enabled(key.startsWith('ma')?'ma':'macd'))continue;
-    indicators.append(text('span',key.toUpperCase()+' '+value(b[key]),color));
+    if(group(key)==='volume'||!enabled(group(key)))continue;
+    indicators.append(text('span',key.replace('boll_upper','上轨').replace('boll_mid','中轨').replace('boll_lower','下轨').toUpperCase()+' '+value(b[key]),color));
   }
   if(enabled('macd'))indicators.append(text('span','MACD '+value(b.macd)));
   $('daily-readout').replaceChildren(ohlc,indicators);
@@ -62,17 +67,22 @@ function draw() {
   histogram=chart.addSeries(L.HistogramSeries,quiet,2);
   lines={};
   for(const [key,color] of Object.entries(colors)){
-    const pane=key.startsWith('ma')?0:2;
+    const pane=group(key)==='volume'?1:['ma','boll'].includes(group(key))?0:2;
     lines[key]=chart.addSeries(L.LineSeries,{...quiet,color,lineWidth:1,crosshairMarkerVisible:false},pane);
     lines[key].setData(bars.map(b=>b[key]==null?{time:b.date}:{time:b.date,value:b[key]}));
   }
   chart.panes().forEach((p,i)=>p.setStretchFactor([56,20,24][i]));
   candle.setData(bars.map(b=>({...b,time:b.date})));
+  markers=L.createSeriesMarkers(candle,[]);
   recolor();
   const byDate=new Map(bars.map(b=>[b.date,b]));
   const barAt=e=>byDate.get(e.time && typeof e.time==='object'?[e.time.year,String(e.time.month).padStart(2,'0'),String(e.time.day).padStart(2,'0')].join('-'):e.time);
-  chart.subscribeCrosshairMove(e=>legend(barAt(e)||bars.at(-1)));
-  layers();range(days);
+  chart.subscribeCrosshairMove(e=>legend(barAt(e)||bars[focus]||bars.at(-1)));
+  chart.subscribeClick(e=>{
+    const bar=barAt(e);if(!bar)return;
+    focus=bars.indexOf(bar);activeItem=null;renderEvents();legend(bar);
+  });
+  focus=-1;activeItem=null;layers();range(days);
 }
 export function recolor(){
   $('daily-colors').textContent=$('color-label').textContent;
@@ -85,9 +95,10 @@ export function recolor(){
 }
 function layers(){
   if(!chart)return;
-  for(const [key,line] of Object.entries(lines))line.applyOptions({visible:enabled(key.startsWith('ma')?'ma':'macd')});
+  for(const [key,line] of Object.entries(lines))line.applyOptions({visible:group(key)==='volume'||enabled(group(key))});
+  $('daily-canvas').dataset.sub=enabled('macd')?'MACD 12, 26, 9':'RSI 14';
   histogram.applyOptions({visible:enabled('macd')});
-  legend(bars.at(-1));
+  legend(bars[focus]||bars.at(-1));renderEvents();
 }
 export function closeDaily(){
   controller?.abort();controller=null;
@@ -110,6 +121,7 @@ export async function showDaily(s,refresh=false){
     if(response.security_id!==s.security_id||!response.bars?.length)throw new Error('日线为空或证券标识不一致');
     data=response;bars=data.bars;
     summary();$('daily-panel').hidden=false;draw();
+    compare(req,refresh);
     document.dispatchEvent(new CustomEvent('pulse-quote',{detail:{...s,company_name:data.name}}));
   }catch(err){
     if(controller!==req)return;
@@ -121,5 +133,100 @@ $('daily-refresh').onclick=()=>active&&showDaily(active,true);
 $('daily-colors').onclick=()=>$('colors').click();
 for(const b of document.querySelectorAll('[data-days]'))b.onclick=()=>range(+b.dataset.days);
 for(const b of document.querySelectorAll('[data-layer]'))b.onclick=()=>{
-  b.setAttribute('aria-pressed',String(!enabled(b.dataset.layer)));layers();
+  if(['macd','rsi'].includes(b.dataset.layer)){
+    for(const key of ['macd','rsi'])document.querySelector('[data-layer="'+key+'"]').setAttribute('aria-pressed',String(key===b.dataset.layer));
+  }else b.setAttribute('aria-pressed',String(!enabled(b.dataset.layer)));
+  layers();
 };
+
+function locate(event){
+  if(!chart||!event)return;
+  activeItem=event.item.id;
+  focus=event.index;
+  if(focus>=0){
+    const scale=chart.timeScale();
+    const r=scale.getVisibleLogicalRange();
+    const width=Math.min(bars.length,Math.max(18,Math.min(80,r?r.to-r.from:65)));
+    const to=Math.min(bars.length+2,Math.max(width,focus+width/2));
+    scale.setVisibleLogicalRange({from:to-width,to});
+    legend(bars[focus]);
+  }
+  renderEvents();
+}
+
+function renderEvents(){
+  if(!chart||!data)return;
+  const same=feed?.identity===data.security_id;
+  events=align(same?feed.items:[],bars,data.security_id);
+  const marks=enabled('events')?eventMarkers(events):[];
+  if(enabled('spikes'))for(const b of bars)if(b.volume_spike){
+    marks.push({time:b.date,position:'belowBar',shape:'arrowUp',size:.7,color:'#f5b356',text:'量'});
+  }
+  const chosen=bars[focus];
+  if(chosen)marks.push({time:chosen.date,position:'inBar',shape:'circle',size:1,color:'#fafafa'});
+  markers.setMarkers(marks.sort((a,b)=>a.time.localeCompare(b.time)));
+  const panel=$('event-feed');
+  const day=$('selected-day');
+  const near=chosen?events.filter(e=>e.index>=0&&Math.abs(e.index-focus)<=3)
+    .sort((a,b)=>Math.abs(a.index-focus)-Math.abs(b.index-focus)):events;
+  day.replaceChildren(text('strong',chosen?chosen.date+' · 前后 3 个交易日':'巨潮资讯 · '+events.length+' 条'));
+  if(chosen){
+    const tags=[];
+    if(chosen.volume_spike)tags.push('放量 '+value(chosen.volume_ratio)+' 倍');
+    for(const [key,label] of [['ma_cross','MA5/20'],['macd_cross','MACD']]){
+      if(['golden','death'].includes(chosen[key]))tags.push(label+(chosen[key]==='golden'?' 金叉':' 死叉'));
+    }
+    if(tags.length)day.append(text('div',tags.join(' · '),'#ffcb6b'));
+  }
+  if(same&&feed.loading)day.append(text('span',' 正在更新…'));
+  panel.replaceChildren();
+  if(!near.length)panel.append(text('p',chosen?'附近没有已加载公告，可切回全部日期。':same?(feed.loading?'正在采集公告，行情可独立浏览。':feed.status||'暂无公告。'):'请重新选择证券以同步公告。'));
+  for(const e of near){
+    const b=text('button','');
+    b.className='day-event';b.dataset.id=e.item.id;b.dataset.date=e.anchor||'';
+    b.setAttribute('aria-pressed',String(activeItem===e.item.id));
+    const title=e.item.title.replace(/^.+?[：:]/,prefix=>prefix.includes(data.name)?'':prefix);
+    b.append(text('small',displayTime(e.item)),text('strong',title),
+      text('small',e.anchor?'关联交易日  '+e.anchor:'暂无可关联日线'));
+    b.onclick=()=>{
+      locate(e);
+      document.dispatchEvent(new CustomEvent('pulse-detail',{detail:e.item}));
+    };
+    panel.append(b);
+  }
+  const selected=panel.querySelector('[aria-pressed=true]');
+  if(selected)panel.scrollTop=selected.offsetTop-panel.offsetTop;
+}
+document.addEventListener('pulse-disclosures',({detail})=>{feed=detail;renderEvents();});
+document.addEventListener('pulse-focus-event',({detail})=>{
+  const e=events.find(x=>x.item.id===detail.id&&x.item.security_id===detail.security_id);
+  if(!chart||!e)return;
+  locate(e);
+  $('market').scrollIntoView({block:'start',behavior:'instant'});
+});
+$('show-all').onclick=()=>{focus=-1;activeItem=null;renderEvents();legend(bars.at(-1));range(days);};
+async function compare(req,refresh){
+  const root=$('comparison');
+  root.replaceChildren(text('span','正在读取沪深300…'));
+  try{
+    const result=await api.benchmark(active.stock_code,req.signal,refresh);
+    if(req!==controller)return;
+    if(result.security_id!==active.security_id||result.benchmark_id!=='INDEX:SSE:000300')throw Error();
+    const select=document.createElement('select');
+    select.setAttribute('aria-label','收益对比区间');
+    for(const n of [5,20,60,120,250])select.add(new Option('近 '+n+' 个交易日',n,false,n===20));
+    const line=text('div','');
+    function update(){
+      const pair=result.returns[select.value];
+      if(!pair||pair.end!==bars.at(-1).date){line.textContent='缺少相同起止日的数据';return;}
+      line.replaceChildren(text('span',pair.start+' — '+pair.end),
+        text('strong',data.name+' '+percent(pair.stock_pct)),text('strong','沪深300 '+percent(pair.index_pct)),
+        text('strong','超额 '+(pair.excess_pp>0?'+':'')+value(pair.excess_pp)+' 个百分点'));
+    }
+    select.onchange=update;update();
+    const stale=result.status==='stale'||result.stock_status==='stale'||data.status==='stale';
+    root.replaceChildren(text('strong','区间收益'),select,line,
+      text('small','不复权 · 腾讯证券 · '+(stale?'含旧缓存':result.status==='cache'?'基准缓存':'基准已更新')+' '+result.fetched_at.slice(5,16).replace('T',' ')));
+  }catch{if(req===controller)root.textContent='沪深300暂不可用，个股行情独立显示。';}
+}
+

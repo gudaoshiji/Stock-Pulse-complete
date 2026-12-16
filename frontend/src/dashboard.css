@@ -20,7 +20,7 @@
 .daily-tools{border-bottom:1px solid #252c39;padding:10px 12px;flex-wrap:wrap;gap:5px}
 #daily-readout{padding:10px 16px;white-space:pre-wrap;line-height:1.9;color:#c7d0dc}
 #daily-readout span{display:inline-block;margin-right:14px}
-#daily-canvas{height:clamp(440px,55vh,660px);width:100%}
+#daily-canvas{height:clamp(380px,52vh,600px);width:100%}
 .daily-credit{border-top:1px solid #252c39;padding:9px 15px;font-size:11px;flex-wrap:wrap}
 .daily-credit a:hover,.hero-disclaimer a:hover{text-decoration:underline}
 @media(max-width:1000px){
@@ -41,3 +41,39 @@
  .daily-meta{font-size:11px}
  .daily-credit{gap:5px}
 }
+
+#daily-panel{display:grid;grid-template-columns:minmax(0,7fr) minmax(300px,3fr);gap:16px}
+.day-events{contain:size;display:flex;flex-direction:column;background:#10141b;border:1px solid #262c36;border-radius:15px;padding:0 17px;min-height:0;overflow:hidden}
+.side-heading{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #252c39;min-height:51px}
+.side-heading h3{font-size:16px;margin:0}
+#daily #show-all,#event-detail{color:#8ed7ff;font-size:13px}
+#selected-day{padding:12px 0 5px;color:#abc0d7;font-size:12px}
+#event-feed{position:relative;flex:1;height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:#344050 transparent;overscroll-behavior:contain}
+#daily .day-event{display:flex;flex-direction:column;gap:4px;text-align:left;white-space:normal;padding:12px 8px;width:100%;border-bottom:1px solid #252c39}
+.day-event strong{font-size:14px;line-height:1.65;font-weight:500;color:#e9eef5}
+.day-event small{font-size:11.5px;color:#a6b4c8}
+.day-event small:last-child{color:#83bad8}
+.day-events p{font-size:12px;line-height:1.65;color:#98a6ba;margin:8px 0 14px}
+#event-detail{padding-top:12px;border-top:1px solid #252c39}
+#comparison,#comparison div{display:flex;align-items:center;flex-wrap:wrap;gap:12px 22px}
+#comparison{padding:16px 4px 0;font-size:13px}
+#comparison span,#comparison small{font-size:12px;color:#a5b2c6}
+#comparison select{border:1px solid #2b3444;background:#151b24;border-radius:8px;padding:6px;color:#c1cbdb}
+#layers,#daily-ranges{display:flex;gap:3px;flex-wrap:wrap}
+@media(max-width:1010px){
+ #daily-panel{grid-template-columns:minmax(0,1fr)}
+ .day-events{height:430px}
+}
+@media(max-width:700px){
+ #comparison,#comparison div{gap:10px;font-size:12px}
+ #daily-readout{min-height:105px}
+ .daily-tools{padding:8px}
+}
+
+
+#daily-canvas{position:relative}
+#daily-canvas::after,#daily-canvas::before{position:absolute;pointer-events:none;z-index:2;left:12px;background:#10141bca;font-size:11px;color:#98a6ba}
+#daily-canvas::before{content:'成交量 / 股';top:53%}
+#daily-canvas::after{content:attr(data-sub);top:72%}
+#daily-readout>div:first-child{font-variant-numeric:tabular-nums}
+#daily-readout>div:first-child span{display:inline-block}
