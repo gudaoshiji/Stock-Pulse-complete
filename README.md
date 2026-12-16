@@ -1,22 +1,31 @@
 # Pulse · 股市脉搏
 
-Pulse 是前后端分离的中文股票行情与场外信息课程项目：FastAPI + 原生 JavaScript/CSS/SVG，无前端构建步骤。
+Pulse 是前后端分离的中文股票行情与场外信息课程项目：FastAPI + 原生 JavaScript、SQLite 和本地 Lightweight Charts，无前端构建步骤。
 
+- **feature/market-dashboard（第三次作业，本地开发）** 默认查看贵州茅台真实历史日线。数据来自腾讯证券，公告来自巨潮资讯。详见[第三次作业验收](MARKET_DASHBOARD_ACCEPTANCE.md)、[行情口径与数据来源](docs/market-dashboard.md)和[学校服务器操作步骤](docs/market-deployment.md)。尚未发布或部署。
 - **main / v1.1.0**：第二次课程作业交付代码，真实巨潮公告采集、清洗、SQLite 去重入库、前端对照和可选相关性排序。本地最终验收通过，学校服务器由项目所有者手动部署。
 - **v1.0.0**：第一次课程 Mock 稳定版，原标签和代码保留供回滚。
 - **feature/a-share-intel**：保留本次开发历史；`feature/real-data` 独立保存，未合并。
 - [原学校网站地址](http://bupt.ibyteai.com:22988/) 沿用不变。本次未向服务器部署，不能把该网址当作新版已经上线的证据。
-行情始终是 Mock；场外信息来自实际巨潮公告或已验证的公开文章接口，两者在页面分区标识。候选标签仅说明文本关联，不代表市场影响或投资建议。
+沪深 A 股提供不复权日线，非实时。Mock 仅在演示入口或标明模拟的卡片中显示，真实源失败不补模拟值。候选标签仅说明文本关联，不代表市场影响或投资建议。
+
+## 第三次作业快速体验
+
+1. 启动下方服务，打开 [本地行情看板](http://127.0.0.1:8000/#market)。搜索 000858 或五粮液，按名称命中多条时选择深交所股票。点击「＋ 自选」后可以从「我的自选」复访。原样本入口为 [Mock 演示](http://127.0.0.1:8000/?demo=1#market)。
+2. 鼠标悬停看三图读数，滚轮缩放，按住横拖。切换 MA、BOLL、MACD/RSI、公告和放量标记。周月线重算指标，CSV 导出当前周期加载的全部记录。底部收益对比以最近收盘为终点。
+3. 点击日 K 查看前后各三个交易日内已加载的公告，点击公告定位，再查看下方原文与清洗结果。点击「全部日期」返回。蓝点表示公告，橙箭头表示成交量达到前五期均量两倍。仅显示时间关联。
+4. 默认 15 分钟内复用行情。页面分别显示数据日、获取时间和缓存状态。「更新日线」强制检查；失败且旧库可用时提示旧缓存，空库失败可重试。上游为网页接口，可能限流或改变格式。
 
 ## 本地启动（本分支推荐入口）
 
-需要 Python 3.10+。不需要 Node、Docker、数据库服务或真实行情 API Key。在仓库根目录创建全新虚拟环境；不要复用别人的虚拟环境目录。
+需要 Python 3.10+。不需要 Node、Docker、数据库服务或真实行情 API Key。沿用 backend/requirements.txt 中的 httpx，未增加运行期 Python 依赖。图表库 5.0.9 已随源码保存，浏览器需支持现代 JS、Canvas 和 AbortSignal.any。在仓库根目录创建全新虚拟环境；不要复用别人的虚拟环境目录。
 
 Windows PowerShell：
 
 ```powershell
 py -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r backend/requirements.txt
+$env:MARKET_DB = Join-Path (Get-Location) '.run/data/market.sqlite3'
 $env:A_SHARE_INTEL_DB = Join-Path (Get-Location) '.run/data/stock_intel.sqlite3'
 .\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
 ```
@@ -26,13 +35,14 @@ Linux/macOS：
 ```bash
 python3 -m venv .venv
 .venv/bin/python -m pip install -r backend/requirements.txt
+export MARKET_DB="$PWD/.run/data/market.sqlite3"
 export A_SHARE_INTEL_DB="$PWD/.run/data/stock_intel.sqlite3"
 bash scripts/start.sh
 ```
 
-若从Windows导出压缩包到Linux，请保持脚本LF换行：本轮`git -c core.autocrlf=false archive --format=tar --output=release.tar v1.1.0`验证可用；默认Windows归档配置曾将脚本导出为CRLF，导致Bash退出。也可以直接运行`.venv/bin/python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000`。源码脚本本身是LF，本轮未改启动代码。
+若从Windows导出压缩包到Linux，请保持脚本LF换行：本轮`git -c core.autocrlf=false archive --format=tar --output=release.tar HEAD`验证可用；默认Windows归档配置曾将脚本导出为CRLF，导致Bash退出。也可以直接运行`.venv/bin/python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000`。源码脚本本身是LF，本轮未改启动代码。
 
-打开 [http://127.0.0.1:8000/](http://127.0.0.1:8000/)；FastAPI 同时提供前端静态文件及 REST API，数据与前端源码仍分离。默认监听回环地址，Ctrl+C停止。首次启动自动创建父目录和 SQLite 场外信息数据表，无需导入真实样本或手工建表。空库能正常打开首页、行情和信息查询。
+打开 [http://127.0.0.1:8000/](http://127.0.0.1:8000/)；FastAPI 同时提供前端静态文件及 REST API，数据与前端源码仍分离。默认监听回环地址，Ctrl+C停止。行情库与资讯库分开，MARKET_DB 默认 backend/data/market.sqlite3。首次使用自动建库建表，无需导入真实样本或手工建表。空库能正常打开首页、行情和信息查询。
 
 `A_SHARE_INTEL_DB`不设时默认`backend/data/a_share_intel.sqlite3`；推荐使用上述`.run/`路径，将数据库、日志及可能的SQLite附属文件一起留在Git忽略目录。`.env.example`仅是变量说明，程序**不会自动读取`.env`**，须使用当前终端环境变量或经审查的服务配置。
 
@@ -40,7 +50,7 @@ bash scripts/start.sh
 
 ## 功能与从空库复现 CP1–CP3
 
-1. 首页查询Mock行情，支持示例股票/指数、周期、K线、缩放/拖动、深浅色及涨跌颜色切换。
+1. 使用 ?demo=1 入口查询Mock行情，支持示例股票/指数、周期、K线、缩放/拖动、深浅色及涨跌颜色切换。
 2. 在顶部搜索证券代码或名称，选择带市场和交易所的候选。系统先展示本地已采集资讯，再自动检查巨潮近180天公告，即使本地已有少量记录也会更新。相同证券和数据窗5分钟内会命中本地检查缓存；手动“更新该证券公告”会强制检查。北交所可用`BJ920002`，港股可用`HK00700`或`00700.HK`；旧新三板代码如`NEEQ430047`会按巨潮公告返回的现行`secCode`归一到北交所证券。
 3. 每页最多10条；来源有更多公告时点击“加载更多”按巨潮分页继续读取，列表默认按发布时间排序。下载/解析PDF可能需数秒至数十秒；更新过程中已有资讯仍会显示。开发验收统计仍在折叠区域。
 4. 选中一条，查看标题、来源、发布时间、原文链接与原始/清洗文本对照；时间缺失/低质量正文有明确状态，不造正文。原始HTML只作纯文本展示。
@@ -76,11 +86,14 @@ python -m pytest backend/tests research/juflow/test_intel_pipeline.py -q
 python scripts/smoke.py
 ```
 
-当前本地回归为58项通过；本次贵州茅台空库获取、重复入库、相关性排序及桌面/移动端浏览器验收通过。上述 pytest 不需要私有历史样本；smoke 的历史 WSL 就绪窗口不足问题仍见审查报告。不要将smoke失败记为通过，或将其与源端采集超时混淆。若已装Node，可运行`npm --prefix frontend run check`，不是网页启动必需条件。原行情浏览器回归需要Chromium，先启动本地服务：
+本分支本地回归为72项 Python 测试通过（含原58项）；本次贵州茅台空库获取、重复入库、相关性排序及桌面/移动端浏览器验收通过。上述 pytest 不需要私有历史样本；smoke 的历史 WSL 就绪窗口不足问题仍见审查报告。不要将smoke失败记为通过，或将其与源端采集超时混淆。若已装Node，可运行`npm --prefix frontend run check`，不是网页启动必需条件。原行情浏览器回归需要Chromium，先启动本地服务：
 
 ```bash
 python -m playwright install chromium
 python tests/e2e.py http://127.0.0.1:8000
+node --test tests/events.test.mjs
+# 使用独立测试库，下一项会触发真实行情及公告采集
+python tests/dashboard_e2e.py http://127.0.0.1:8000
 ```
 
 公开仓库不含受限正文、截图、PDF、数据库或研究快照，因此以下脚本不是新clone的一键复现入口：
@@ -96,7 +109,7 @@ python tests/e2e.py http://127.0.0.1:8000
 
 ```text
 backend/    FastAPI、巨潮/JuFlow采集、分来源清洗、SQLite和测试
-frontend/   原生ES模块、样式和SVG图表（不需要构建）
+frontend/   原生ES模块、样式、本地图表库和旧版SVG图表（不需要构建）
 scripts/    本地启动、smoke和显式联网验收工具
 research/   历史研究代码/报告；private子目录不发布
 docs/       API、架构、启动/部署与回滚说明
@@ -104,4 +117,4 @@ docs/       API、架构、启动/部署与回滚说明
 
 JuFlow MIT源码、固定版本和本地改动说明保存在`backend/app/intel/vendor/juflow/`；目前按证券动态获取的来源为巨潮，JuFlow限定链接采集仅保留后端和研究用途。源码许可不等于网站内容转载许可。**公开正文展示及长期缓存许可尚未确认，API没有身份认证**；真实数据库、PDF、截图和原始实验响应不提交公开仓库。手动增量部署命令及回滚见[docs/manual-deployment.md](docs/manual-deployment.md)，旧预案[docs/deployment.md](docs/deployment.md)保留历史背景。
 
-`feature/real-data`仍独立，Alpha Vantage真实行情授权问题不属于本次作业，不合并该分支。`v1.0.0`保留；本次代码合并main并发布`v1.1.0`，不表示服务器或内容授权已通过。最终四项验收、局限和本地截图路径见[FINAL_COURSE_ACCEPTANCE.md](FINAL_COURSE_ACCEPTANCE.md)。
+`feature/real-data`仍独立，Alpha Vantage真实行情授权问题不属于本次作业，不合并该分支。`v1.0.0`保留；第二次作业代码已合并main并发布`v1.1.0`，不表示服务器或内容授权已通过。最终四项验收、局限和本地截图路径见[FINAL_COURSE_ACCEPTANCE.md](FINAL_COURSE_ACCEPTANCE.md)。

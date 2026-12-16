@@ -1,3 +1,5 @@
+第三次作业以[行情看板验收](../MARKET_DASHBOARD_ACCEPTANCE.md)为准。下文保留历史要求。
+
 本次第二次作业的最终四项要求及实际结果见[FINAL_COURSE_ACCEPTANCE.md](../FINAL_COURSE_ACCEPTANCE.md)。以下保留第一次作业历史要求，不代表当前线上部署状态。
 
 # 课程要求对照
