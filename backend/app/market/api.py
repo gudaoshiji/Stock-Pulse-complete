@@ -4,7 +4,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from .indicators import features, compare
+from .indicators import features, compare, aggregate
 from .source import resolve
 from .store import history, Unavailable
 
@@ -56,11 +56,13 @@ class Daily(BaseModel):
     timezone: str = "Asia/Shanghai"
     volume_unit: str = "股"
     amount_unit: str = "元"
+    period: Literal["day","week","month"]
     bars: list[Bar]
 
 
 @router.get("/{symbol}/daily", response_model=Daily)
-def daily(symbol: str, start: date | None = None, end: date | None = None, refresh: bool = False):
+def daily(symbol: str, start: date | None = None, end: date | None = None, refresh: bool = False,
+          period: Literal["day","week","month"] = "day"):
     if start and end and start > end:
         raise HTTPException(422, "开始日期不得晚于结束日期")
     try:
@@ -71,9 +73,12 @@ def daily(symbol: str, start: date | None = None, end: date | None = None, refre
     except Unavailable as exc:
         raise HTTPException(503, str(exc)) from exc
     # Warm up using prior history, never using subsequent bars for the requested day.
-    bars = [b for b in features(raw) if (not start or b["date"] >= start.isoformat())
-            and (not end or b["date"] <= end.isoformat())]
-    return dict(**meta, status=status, bars=bars)
+    if end:
+        raw = [b for b in raw if b["date"] <= end.isoformat()]
+    if period != "day":
+        raw = list(aggregate(raw, period))
+    bars = [b for b in features(raw) if not start or b["date"] >= start.isoformat()]
+    return dict(**meta, period=period, status=status, bars=bars)
 
 
 class Comparison(BaseModel):

@@ -27,7 +27,7 @@ def valid_symbol(symbol: str) -> str:
 
 @app.get('/api/v1/health')
 def health():
-    return {'status':'ok','data_source':'mock','timestamp':datetime.now(timezone.utc).isoformat()}
+    return {'status':'ok','data_source':'mock','daily_source':'tencent','daily_adjustment':'none','timestamp':datetime.now(timezone.utc).isoformat()}
 
 @app.get('/api/v1/stocks/search',response_model=SearchResult)
 def search(q: str = Query('',max_length=64)):

@@ -22,14 +22,14 @@
     <dl id="daily-metrics"></dl>
     <div class="daily-actions"><button id="save-stock">＋ 自选</button><button id="daily-refresh">更新日线</button></div>
   </div>
-  <div class="daily-meta"><span id="daily-source" role="status"></span><button id="daily-colors">红涨绿跌</button></div>
+  <div class="daily-meta"><span id="daily-source" role="status"></span><div><button id="export-bars" title="导出当前周期全部已加载数据">导出 CSV</button><button id="daily-colors">红涨绿跌</button></div></div>
   <div id="daily-panel">
     <div class="daily-plot">
       <div class="daily-tools">
-        <div id="daily-ranges"><button data-days="22">1月</button><button data-days="65">3月</button><button data-days="125">半年</button><button data-days="245">1年</button><button data-days="0">全部</button></div>
-        <div id="layers"><button data-layer="ma" aria-pressed="true">MA</button><button data-layer="macd" aria-pressed="true">MACD</button><button data-layer="rsi" aria-pressed="false">RSI</button><button data-layer="boll" aria-pressed="false">BOLL</button><button data-layer="events" aria-pressed="true">公告</button><button data-layer="spikes" aria-pressed="true">放量</button></div>
+        <div id="daily-ranges"><select aria-label="K线周期" id="period"><option value="day">日 K</option><option value="week">周 K</option><option value="month">月 K</option></select><button data-days="22">1月</button><button data-days="65">3月</button><button data-days="125">半年</button><button data-days="245">1年</button><button data-days="0">全部</button></div>
+        <div id="layers"><button data-layer="ma" aria-pressed="true">MA</button><button data-layer="macd" aria-pressed="true">MACD</button><button data-layer="rsi" aria-pressed="false">RSI</button><button data-layer="boll" aria-pressed="false">BOLL</button><button data-layer="events" aria-pressed="true">公告</button><button data-layer="spikes" aria-pressed="true">放量</button><button id="full-chart" title="全屏图表" aria-label="全屏图表">⛶</button></div>
       </div>
-      <div id="daily-readout"></div>
+      <div id="period-note" hidden></div><div id="daily-readout"></div>
       <div id="daily-canvas" aria-label="日K线、成交量与技术指标，共享时间轴"></div>
       <div class="daily-credit"><span>滚轮缩放 · 拖动平移 · 点击选日</span><a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView Lightweight Charts™ © 2025 TradingView, Inc.</a></div>
     </div>

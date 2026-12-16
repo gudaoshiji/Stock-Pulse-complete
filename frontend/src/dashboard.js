@@ -7,7 +7,8 @@ const percent = n => n == null ? '—' : (n>0?'+':'')+value(n)+'%';
 const compact = n => n==null?'—':n>=1e8?value(n/1e8)+'亿':n>=1e4?value(n/1e4)+'万':String(n);
 const colors = {ma5:'#ffcb6b',ma10:'#72cfff',ma20:'#cd9aff',ma60:'#f4945f',dif:'#72cfff',dea:'#ffcb6b'};
 let chart, bars=[], active, controller, data, candle, volume, histogram, lines;
-let days=125;
+let days=125,period='day',periodSeq=0;
+const labels={day:'交易日',week:'周',month:'月'};
 let feed=null, events=[], markers, focus=-1, activeItem=null;
 Object.assign(colors,{boll_upper:'#daa569',boll_mid:'#93b8eb',boll_lower:'#daa569',rsi14:'#d6a3ff',volume_ma5:'#ffcb6b',volume_ma10:'#72cfff'});
 const group = k=>k.startsWith('ma')?'ma':k.startsWith('boll')?'boll':k.startsWith('volume')?'volume':k==='rsi14'?'rsi':'macd';
@@ -45,9 +46,12 @@ function legend(b) {
   $('daily-readout').replaceChildren(ohlc,indicators);
 }
 function range(n) {
-  days=n;
+  days=n;renderEvents();
   for(const button of document.querySelectorAll('[data-days]'))button.setAttribute('aria-pressed',String(+button.dataset.days===n));
-  if(chart)chart.timeScale().setVisibleLogicalRange({from:Math.max(-.5,bars.length-(n||bars.length)-.5),to:bars.length+2});
+  if(!chart)return;
+  const start=data.bars[Math.max(0,data.bars.length-(n||data.bars.length))].date;
+  const from=bars.findIndex(b=>b.date>=start);
+  chart.timeScale().setVisibleLogicalRange({from:Math.max(-.5,Math.min(from,bars.length-4)-.5),to:bars.length+2});
 }
 function draw() {
   const L=window.LightweightCharts;
@@ -55,7 +59,7 @@ function draw() {
   const node=$('daily-canvas');
   chart=L.createChart(node,{
     autoSize:true, layout:{background:{type:L.ColorType.Solid,color:'#10141b'},textColor:'#9ba8ba',fontSize:11,
-      panes:{separatorColor:'#2a313e',separatorHoverColor:'#59718c',enableResize:true}},
+      panes:{separatorColor:'#2a313e',separatorHoverColor:'#59718c',enableResize:false}},
     grid:{vertLines:{color:'#1c222d'},horzLines:{color:'#222935'}},
     rightPriceScale:{borderVisible:false,minimumWidth:64},timeScale:{borderVisible:false,minBarSpacing:.25},
     crosshair:{mode:L.CrosshairMode.Normal},localization:{locale:'zh-CN',dateFormat:'yyyy-MM-dd'},
@@ -102,7 +106,10 @@ function layers(){
 }
 export function closeDaily(){
   controller?.abort();controller=null;
-  chart?.remove();chart=null;active=null;data=null;bars=[];
+  chart?.remove();chart=null;active=null;data=null;bars=[];periodSeq++;
+  $('comparison').replaceChildren();
+  $('export-bars').disabled=true;$('save-stock').disabled=true;
+  $('period').value=period='day';$('period-note').hidden=true;
   $('daily').hidden=true;
 }
 export async function showDaily(s,refresh=false){
@@ -121,6 +128,7 @@ export async function showDaily(s,refresh=false){
     if(response.security_id!==s.security_id||!response.bars?.length)throw new Error('日线为空或证券标识不一致');
     data=response;bars=data.bars;
     summary();$('daily-panel').hidden=false;draw();
+    $('export-bars').disabled=false;$('save-stock').disabled=false;
     compare(req,refresh);
     document.dispatchEvent(new CustomEvent('pulse-quote',{detail:{...s,company_name:data.name}}));
   }catch(err){
@@ -144,6 +152,7 @@ function locate(event){
   activeItem=event.item.id;
   focus=event.index;
   if(focus>=0){
+    for(const button of document.querySelectorAll('[data-days]'))button.setAttribute('aria-pressed','false');
     const scale=chart.timeScale();
     const r=scale.getVisibleLogicalRange();
     const width=Math.min(bars.length,Math.max(18,Math.min(80,r?r.to-r.from:65)));
@@ -157,19 +166,26 @@ function locate(event){
 function renderEvents(){
   if(!chart||!data)return;
   const same=feed?.identity===data.security_id;
-  events=align(same?feed.items:[],bars,data.security_id);
+  events=align(same?feed.items:[],data.bars,data.security_id);
+  if(period!=='day')events=events.map(e=>{
+    const index=e.anchor?bars.findIndex(b=>b.date>=e.anchor):-1;
+    return {...e,index,tradingDay:e.anchor,anchor:bars[index]?.date};
+  });
   const marks=enabled('events')?eventMarkers(events):[];
   if(enabled('spikes'))for(const b of bars)if(b.volume_spike){
     marks.push({time:b.date,position:'belowBar',shape:'arrowUp',size:.7,color:'#f5b356',text:'量'});
   }
   const chosen=bars[focus];
   if(chosen)marks.push({time:chosen.date,position:'inBar',shape:'circle',size:1,color:'#fafafa'});
+  if(window.innerWidth<740||days===0||days>200)for(const m of marks){
+    m.text='';m.size=.55;
+  }
   markers.setMarkers(marks.sort((a,b)=>a.time.localeCompare(b.time)));
   const panel=$('event-feed');
   const day=$('selected-day');
   const near=chosen?events.filter(e=>e.index>=0&&Math.abs(e.index-focus)<=3)
     .sort((a,b)=>Math.abs(a.index-focus)-Math.abs(b.index-focus)):events;
-  day.replaceChildren(text('strong',chosen?chosen.date+' · 前后 3 个交易日':'巨潮资讯 · '+events.length+' 条'));
+  day.replaceChildren(text('strong',chosen?chosen.date+' · 前后 3 个'+labels[period]:'巨潮资讯 · '+events.length+' 条'));
   if(chosen){
     const tags=[];
     if(chosen.volume_spike)tags.push('放量 '+value(chosen.volume_ratio)+' 倍');
@@ -178,6 +194,7 @@ function renderEvents(){
     }
     if(tags.length)day.append(text('div',tags.join(' · '),'#ffcb6b'));
   }
+  if(same&&!feed.loading&&feed.error&&events.length)day.append(text('span',' 更新失败 · 已缓存','#ffca77'));
   if(same&&feed.loading)day.append(text('span',' 正在更新…'));
   panel.replaceChildren();
   if(!near.length)panel.append(text('p',chosen?'附近没有已加载公告，可切回全部日期。':same?(feed.loading?'正在采集公告，行情可独立浏览。':feed.status||'暂无公告。'):'请重新选择证券以同步公告。'));
@@ -187,7 +204,11 @@ function renderEvents(){
     b.setAttribute('aria-pressed',String(activeItem===e.item.id));
     const title=e.item.title.replace(/^.+?[：:]/,prefix=>prefix.includes(data.name)?'':prefix);
     b.append(text('small',displayTime(e.item)),text('strong',title),
-      text('small',e.anchor?'关联交易日  '+e.anchor:'暂无可关联日线'));
+      text('small',e.anchor?'关联交易日  '+(e.tradingDay||e.anchor):'暂无可关联日线'));
+    if(e.item.id===activeItem){
+      const excerpt=e.item.clean_content?.trim().slice(0,90);
+      if(excerpt)b.append(text('span',excerpt+(e.item.clean_content.trim().length>90?'…':'')));
+    }
     b.onclick=()=>{
       locate(e);
       document.dispatchEvent(new CustomEvent('pulse-detail',{detail:e.item}));
@@ -195,7 +216,8 @@ function renderEvents(){
     panel.append(b);
   }
   const selected=panel.querySelector('[aria-pressed=true]');
-  if(selected)panel.scrollTop=selected.offsetTop-panel.offsetTop;
+  if(selected)panel.scrollTop=selected.offsetTop;
+  else panel.scrollTop=0;
 }
 document.addEventListener('pulse-disclosures',({detail})=>{feed=detail;renderEvents();});
 document.addEventListener('pulse-focus-event',({detail})=>{
@@ -230,3 +252,40 @@ async function compare(req,refresh){
   }catch{if(req===controller)root.textContent='沪深300暂不可用，个股行情独立显示。';}
 }
 
+
+window.matchMedia('(max-width:739px)').addEventListener('change',renderEvents);
+$('period').onchange=async()=>{
+  const next=$('period').value,seq=++periodSeq;
+  const note=$('period-note');
+  note.hidden=false;note.textContent='正在读取所选周期…';
+  try{
+    const result=next==='day'?data:await api.daily(active.stock_code,controller.signal,false,next);
+    if(seq!==periodSeq)return;
+    if(!result.bars.length||result.security_id!==data.security_id||result.period!==next||
+       result.last_day!==data.last_day||result.bars.at(-1).close!==data.bars.at(-1).close)throw Error();
+    chart.remove();chart=null;bars=result.bars;period=next;
+    note.hidden=period==='day';
+    note.textContent='按'+labels[period]+'汇总至最后可用交易日，首尾可能不满周期。指标按当前周期重算，顶部报价仍为日线。';
+    draw();
+  }catch{
+    if(seq!==periodSeq)return;
+    $('period').value=period;note.textContent='所选周期数据不可用或已变化，请更新日线。';
+  }
+};
+$('full-chart').hidden=!document.fullscreenEnabled;
+$('full-chart').onclick=async()=>{
+  try{
+    if(document.fullscreenElement)await document.exitFullscreen();
+    else await document.querySelector('.daily-plot').requestFullscreen();
+  }catch{$('full-chart').title='当前浏览器未允许全屏';}
+};
+$('export-bars').onclick=()=>{
+  if(!data||!bars.length)return;
+  const columns=Object.keys(bars[0]);
+  const records=bars.map(b=>[data.security_id,period,'unadjusted','Tencent',data.fetched_at,...columns.map(k=>b[k])].join(','));
+  const csv=[['security_id','period','adjustment','source','fetched_at',...columns].join(','),...records].join('\r\n');
+  const link=document.createElement('a');
+  link.href=URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8'}));
+  link.download=active.stock_code+'-'+period+'-'+data.last_day+'.csv';
+  link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+};

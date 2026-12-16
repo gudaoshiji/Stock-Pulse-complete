@@ -33,7 +33,7 @@ function renderDetail(){
 function notifyDashboard(){
   document.dispatchEvent(new CustomEvent('pulse-disclosures',{detail:{
     identity:state.security?.security_id,items:state.items,loading:state.loading||state.busy,
-    status:$('intel-status').textContent
+    error:$('intel-status').classList.contains('is-error'),status:$('intel-status').textContent
   }}));
 }
 function renderList(){

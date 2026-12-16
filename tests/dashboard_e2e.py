@@ -24,6 +24,21 @@ with sync_playwright() as pw:
     assert loc('#event-feed').evaluate("el=>el.clientHeight>80 && el.scrollHeight>el.clientHeight")
     assert loc('.daily-plot').evaluate("el=>el.clientHeight-el.lastElementChild.offsetTop+el.offsetTop < 100")
     loc('#market').screenshot(path=out/'dashboard.png')
+    for period in ['week','month','day']:
+        loc('#period').select_option(period)
+        if period!='day':
+            expect(loc('#period-note')).to_contain_text('汇总',timeout=15000)
+        else:
+            expect(loc('#period-note')).to_be_hidden()
+    with page.expect_download() as download:
+        loc('#export-bars').click()
+    body=download.value.path().read_text(encoding='utf-8-sig')
+    assert 'CN_A:SSE:600519,day,unadjusted' in body and len(body.splitlines())>=251
+    if loc('#full-chart').is_visible():
+        loc('#full-chart').click()
+        page.wait_for_function('!!document.fullscreenElement',timeout=5000)
+        loc('#full-chart').click()
+        page.wait_for_function('!document.fullscreenElement')
     first=loc('.day-event').first
     event_date=first.get_attribute('data-date')
     assert event_date

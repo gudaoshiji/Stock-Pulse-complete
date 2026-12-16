@@ -104,3 +104,16 @@ def test_compare_same_dates_only():
     assert compare(bars, idx[1:], 20) is None
     assert compare(bars, idx[:-1], 5) is None
     assert compare(bars, idx, 21) is None
+
+
+def test_rollups_cut_at_end_and_recompute(monkeypatch, tmp_path):
+    monkeypatch.setenv("MARKET_DB", str(tmp_path / "market.db"))
+    monkeypatch.setattr(store, "download", lambda *args: ("测试",series(60)))
+    client = TestClient(app)
+    url = "/api/v1/market/600519/daily?period="
+    bars = client.get(url+"week&end=2025-01-03").json()["bars"]
+    assert len(bars)==1 and bars[0]["volume"]==300 and bars[0]["close"]==3
+    assert bars[0]["ma5"] is None and bars[0]["date"]=="2025-01-03"
+    bars = client.get(url+"month").json()["bars"]
+    assert len(bars)==3 and bars[1]["open"]==29 and bars[1]["high"]==56
+    assert bars[2]["amount"]==sum(x["amount"] for x in series(60)[56:])

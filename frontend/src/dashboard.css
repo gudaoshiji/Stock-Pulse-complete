@@ -77,3 +77,14 @@
 #daily-canvas::after{content:attr(data-sub);top:72%}
 #daily-readout>div:first-child{font-variant-numeric:tabular-nums}
 #daily-readout>div:first-child span{display:inline-block}
+
+#period{border:0;background:#1c2533;color:#d2eaff;border-radius:6px;padding:5px;font:inherit;font-size:12px}
+#period-note{color:#ffce82;padding:6px 14px;font-size:12px}
+#daily #full-chart{font-size:17px;padding:0 7px}
+.daily-meta>div{display:flex;gap:6px}
+.daily-plot:fullscreen{display:flex;flex-direction:column;border-radius:0}
+.daily-plot:fullscreen #daily-canvas{flex:1;min-height:0}
+@media(max-width:710px){
+ .daily-meta>div{flex-direction:column}
+ #daily #layers button{padding:5px 7px}
+}

@@ -1,4 +1,6 @@
 """End-of-bar features. All windows are trailing and include this close unless noted."""
+from datetime import date
+from itertools import groupby
 from statistics import fmean, pstdev
 
 
@@ -83,3 +85,18 @@ def compare(bars, index, sessions):
     benchmark = (by_date[end]/by_date[start]-1)*100
     return dict(start=start, end=end, stock_pct=round(stock, 6),
                 index_pct=round(benchmark, 6), excess_pp=round(stock-benchmark, 6))
+
+
+def aggregate(bars, period):
+    """Label by last observed session, never by a future calendar end."""
+    def key(b):
+        d = date.fromisoformat(b["date"])
+        return d.isocalendar()[:2] if period == "week" else (d.year, d.month)
+    for _, group in groupby(bars, key):
+        rows = list(group)
+        amounts = [b["amount"] for b in rows]
+        yield dict(date=rows[-1]["date"], open=rows[0]["open"], close=rows[-1]["close"],
+                   high=max(b["high"] for b in rows), low=min(b["low"] for b in rows),
+                   volume=sum(b["volume"] for b in rows),
+                   amount=round(sum(amounts), 2) if None not in amounts else None,
+                   turnover=None)
