@@ -4,7 +4,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from .indicators import features
+from .indicators import features, compare
 from .source import resolve
 from .store import history, Unavailable
 
@@ -31,6 +31,18 @@ class Bar(BaseModel):
     dif: float | None
     dea: float | None
     macd: float | None
+    rsi14: float | None
+    boll_upper: float | None
+    boll_mid: float | None
+    boll_lower: float | None
+    volume_ma5: float | None
+    volume_ma10: float | None
+    return5: float | None
+    return20: float | None
+    volume_ratio: float | None
+    volume_spike: bool | None
+    ma_cross: Literal["golden","death","none"] | None
+    macd_cross: Literal["golden","death","none"] | None
 
 
 class Daily(BaseModel):
@@ -62,3 +74,36 @@ def daily(symbol: str, start: date | None = None, end: date | None = None, refre
     bars = [b for b in features(raw) if (not start or b["date"] >= start.isoformat())
             and (not end or b["date"] <= end.isoformat())]
     return dict(**meta, status=status, bars=bars)
+
+
+class Comparison(BaseModel):
+    start: date
+    end: date
+    stock_pct: float
+    index_pct: float
+    excess_pp: float
+
+
+class Benchmark(BaseModel):
+    security_id: str
+    benchmark_id: str
+    source: str = "腾讯证券"
+    status: str
+    stock_status: str
+    fetched_at: str
+    returns: dict[str, Comparison | None]
+
+
+@router.get("/{symbol}/benchmark", response_model=Benchmark)
+def benchmark(symbol: str, refresh: bool = False):
+    try:
+        code, identity = resolve(symbol)
+        _, stock_status, bars = history(code, identity)
+        meta, status, index = history("sh000300", "INDEX:SSE:000300", refresh)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except Unavailable as exc:
+        raise HTTPException(503, "无法获取同期基准") from exc
+    return dict(security_id=identity, benchmark_id=meta["security_id"], status=status,
+                stock_status=stock_status, fetched_at=meta["fetched_at"],
+                returns={str(n): compare(bars,index,n) for n in (5,20,60,120,250)})

@@ -76,3 +76,31 @@ def test_incremental_cache_and_outage(tmp_path, monkeypatch):
     assert stale["status"] == "stale" and len(stale["bars"]) == 22
     assert client.get("/api/v1/market/000001/daily").status_code == 503
     assert client.get(url+"?start=2025-02-01&end=2025-01-01").status_code == 422
+
+
+def test_extended_features_and_spike():
+    bars = series(40)
+    bars[20]["volume"] = 200
+    x = list(features(bars))
+    assert x[13]["rsi14"] is None and x[14]["rsi14"] == 100
+    assert x[19]["boll_upper"] == pytest.approx(10.5+2*(399/12)**.5)
+    assert x[19]["return20"] is None and x[20]["return20"] == 2000
+    assert x[20]["volume_spike"] and x[20]["volume_ma5"] == 120
+    assert x[20]["volume_ma10"] == 110 and x[20]["volume_ratio"] == 2
+    flat = [dict(b,close=1.) for b in bars]
+    flat[-1]["close"] = 2.
+    y = list(features(flat))
+    assert y[-2]["rsi14"] is None
+    assert y[-1]["ma_cross"] == y[-1]["macd_cross"] == "golden"
+    flat[-1]["close"] = .5
+    assert list(features(flat))[-1]["macd_cross"] == "death"
+
+
+def test_compare_same_dates_only():
+    from backend.app.market.indicators import compare
+    bars = series(21)
+    idx = [dict(b,close=42.) for b in bars]
+    assert compare(bars, idx, 20)["excess_pp"] == 2000
+    assert compare(bars, idx[1:], 20) is None
+    assert compare(bars, idx[:-1], 5) is None
+    assert compare(bars, idx, 21) is None
