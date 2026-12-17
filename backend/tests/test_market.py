@@ -3,6 +3,7 @@ from math import isclose
 
 import httpx
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from backend.app.main import app
@@ -104,6 +105,77 @@ def test_compare_same_dates_only():
     assert compare(bars, idx[1:], 20) is None
     assert compare(bars, idx[:-1], 5) is None
     assert compare(bars, idx, 21) is None
+
+
+def test_comparison_series_starts_both_at_zero(monkeypatch):
+    import backend.app.market.api as market_api
+    stock=series(8)
+    index=[dict(b,close=100+i*.5) for i,b in enumerate(stock)]
+    def history(symbol, identity, refresh=False):
+        rows=index if identity.startswith('INDEX') else stock
+        return dict(security_id=identity,name='测试',fetched_at='2026-12-17T16:00:00+08:00'), 'cache', rows
+    monkeypatch.setattr(market_api,'history',history)
+    result=market_api.comparison_series('600519',sessions=5)
+    assert result['points'][0]['stock_pct']==result['points'][0]['index_pct']==0
+    assert len(result['points'])==6 and result['start']==stock[-6]['date']
+    assert result['excess_pp']==pytest.approx(result['stock_pct']-result['index_pct'])
+
+
+def test_event_review_actual_calendar_windows_and_not_due(monkeypatch):
+    import backend.app.market.api as market_api
+    stock=series(35)
+    stock[28]['date']='2026-12-14';stock[29]['date']='2026-12-15';stock[30]['date']='2026-12-16';stock[31]['date']='2026-12-17'
+    for i,b in enumerate(stock):
+        b.update(date=(date(2026,11,2)+__import__('datetime').timedelta(days=i)).isoformat(),
+                 volume=100+i,close=100+i,open=100+i,high=101+i,low=99+i,
+                 amount=(100+i)*1000)
+    stock[28].update(date='2026-12-14',close=1539.8,open=1540,high=1550,low=1530,volume=300,amount=0)
+    stock[29].update(date='2026-12-15');stock[30].update(date='2026-12-16')
+    stock[31].update(date='2026-12-17',close=1512,open=1508,high=1524.1,low=1506.06,volume=400)
+    stock[32]['date']='2026-12-18';stock[33]['date']='2026-12-21';stock[34]['date']='2026-12-22'
+    index=[dict(b,close=3900+i*3) for i,b in enumerate(stock)]
+    index[28]['close']=3998.25;index[31]['close']=3992.54
+    def history(symbol,identity,refresh=False):
+        rows=index if identity.startswith('INDEX') else stock
+        return dict(security_id=identity,name='测试',fetched_at='2026-12-17T17:00:00+08:00'), 'cache', rows
+    monkeypatch.setattr(market_api,'history',history)
+    result=market_api.event_review('600519',date(2026,12,14))
+    t3=result['windows'][1]
+    assert t3['target_date']=='2026-12-17'
+    assert t3['stock_pct']==pytest.approx((1512/1539.8-1)*100)
+    assert t3['index_pct']==pytest.approx((3992.54/3998.25-1)*100)
+    assert t3['excess_pp']==pytest.approx(t3['stock_pct']-t3['index_pct'])
+    prior_stock,prior_index=stock,index
+    stock,index=stock[:32],index[:32]
+    recent=market_api.event_review('600519',date(2026,12,17))
+    assert all(row['status']=='not_due' for row in recent['windows'])
+    stock,index=prior_stock,prior_index
+
+
+def test_event_review_missing_benchmark_is_unavailable(monkeypatch):
+    import backend.app.market.api as market_api
+    stock=series(30)
+    def history(symbol,identity,refresh=False):
+        rows=[] if identity.startswith('INDEX') else stock
+        return dict(security_id=identity,name='测试',fetched_at='2026-12-17T16:00:00+08:00'), 'cache', rows
+    monkeypatch.setattr(market_api,'history',history)
+    with pytest.raises(HTTPException) as exc:
+        market_api.event_review('600519',date.fromisoformat(stock[20]['date']))
+    assert exc.value.status_code==503
+
+
+def test_event_review_outside_local_history_reports_insufficient(monkeypatch):
+    import backend.app.market.api as market_api
+    stock=series(30)
+    index=[dict(b) for b in stock]
+    def history(symbol,identity,refresh=False):
+        rows=index if identity.startswith('INDEX') else stock
+        return dict(security_id=identity,name='测试',fetched_at='2026-12-17T16:00:00+08:00'), 'cache', rows
+    monkeypatch.setattr(market_api,'history',history)
+    event_day=date.fromisoformat(stock[0]['date'])-__import__('datetime').timedelta(days=1)
+    with pytest.raises(HTTPException) as exc:
+        market_api.event_review('600519',event_day)
+    assert exc.value.status_code==404 and '数据不足' in exc.value.detail
 
 
 def test_rollups_cut_at_end_and_recompute(monkeypatch, tmp_path):

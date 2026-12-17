@@ -52,7 +52,7 @@ def features(bars):
         macd_gap = d-signal if signal is not None else None
         mid = fields["ma20"]
         width = 2*pstdev(closes[i-19:i+1]) if i >= 19 else None
-        baseline = fmean(volumes[i-5:i]) if i >= 5 else None
+        baseline = fmean(volumes[i-20:i]) if i >= 20 else None
         ratio = bar["volume"]/baseline if baseline else None
         fields.update(
             volume_ma5=fmean(volumes[i-4:i+1]) if i>=4 else None,
