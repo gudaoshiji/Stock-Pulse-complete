@@ -34,17 +34,23 @@ function summary() {
   $('daily-metrics').replaceChildren(...fields.map(([k,v])=>{
     const f=document.createElement('div');f.append(text('dt',k),text('dd',v));return f;
   }));
-  const label={network:'已连接真实行情',cache:'已读取真实行情缓存',stale:'腾讯请求失败 · 当前仍显示同证券缓存'}[data.status];
   const source=$('daily-source');
-  source.replaceChildren(text('span','真实历史日线'),text('span',data.source),text('span','不复权'),
-    text('span','最新交易日 '+b.date),text('span','成功获取 '+data.fetched_at.slice(5,16).replace('T',' ')+' 北京时间'),
-    text('span',label),text('span','当前 '+nowText()+' 北京时间'));
-  source.title='来源：腾讯证券历史日线。读取方式显示本次请求的网络或本地缓存状态。交易日期、最后成功获取时间与当前北京时间分别展示。';
+  source.replaceChildren();
+  const stateNote=data.status==='stale'?' · 刷新失败，显示同证券缓存':data.status==='cache'?' · 本地缓存':'';
+  const summaryLine=text('span',`真实行情 · ${data.source} · 截至${b.date}收盘 · 不复权${stateNote}`);
+  summaryLine.className='source-summary';source.append(summaryLine);
+  const details=document.createElement('details');details.className='market-data-details';
+  const summary=document.createElement('summary');summary.textContent='数据详情';details.append(summary);
+  const detailText=document.createElement('div');detailText.className='market-data-detail-body';
+  const fetched=data.fetched_at?data.fetched_at.replace('T',' ').slice(0,19):'未知';
+  const label={network:'本次网络获取成功',cache:'使用同证券本地缓存',stale:'刷新失败，使用同证券历史缓存'}[data.status]||'状态未知';
+  detailText.append(text('span',label),text('span',`数据获取时间 ${fetched} 北京时间`),text('span',`当前时间 ${nowText()} 北京时间`),text('span','数据口径 未复权日线，成交量单位为股，成交额单位为元'));
   const providerLink=document.createElement('a');providerLink.href='https://gu.qq.com/'+(active.exchange==='SSE'?'sh':'sz')+active.stock_code;
-  providerLink.target='_blank';providerLink.rel='noopener noreferrer';providerLink.textContent='行情来源页面 ↗';source.append(providerLink);
+  providerLink.target='_blank';providerLink.rel='noopener noreferrer';providerLink.textContent='腾讯证券原始行情页面 ↗';detailText.append(providerLink);details.append(detailText);source.append(details);
+  source.title='正常情况下显示精简来源。数据详情中可查看获取时间、缓存状态、原始来源与数据口径。';
   $('daily-source').className=data.status==='stale'?'warning':'';
 }
-setInterval(()=>{if(data){const chip=[...$('daily-source').querySelectorAll('span')].find(x=>x.textContent.startsWith('当前 '));if(chip)chip.textContent='当前 '+nowText()+' 北京时间';}},60000);
+setInterval(()=>{if(data){const node=$('daily-source').querySelector('.market-data-detail-body span:nth-child(3)');if(node)node.textContent='当前时间 '+nowText()+' 北京时间';}},60000);
 function legend(b) {
   const ohlc=text('div',[b.date,'开 '+value(b.open),'高 '+value(b.high),'低 '+value(b.low),'收 '+value(b.close),percent(b.change_pct),'量 '+compact(b.volume)+'股'].join('   '));
   ohlc.append(text('span','   V5 '+compact(b.volume_ma5)+'   V10 '+compact(b.volume_ma10)));
@@ -75,7 +81,7 @@ function draw() {
   if(!L)throw new Error('本地图表库加载失败');
   const node=$('daily-canvas');
   chart=L.createChart(node,{
-    autoSize:true,attributionLogo:false,layout:{background:{type:L.ColorType.Solid,color:'#10141b'},textColor:'#9ba8ba',fontSize:11,
+    autoSize:true,layout:{attributionLogo:false,background:{type:L.ColorType.Solid,color:'#10141b'},textColor:'#9ba8ba',fontSize:11,
       panes:{separatorColor:'#2a313e',separatorHoverColor:'#59718c',enableResize:false}},
     grid:{vertLines:{color:'#1c222d'},horzLines:{color:'#222935'}},
     rightPriceScale:{borderVisible:false,minimumWidth:64},timeScale:{borderVisible:false,minBarSpacing:.25},
@@ -220,6 +226,8 @@ function renderEvents(){
   if(same&&!feed.loading&&feed.error&&events.length)day.append(text('span',' 更新失败 · 已缓存','#ffca77'));
   if(same&&feed.loading)day.append(text('span',' 正在更新…'));
   panel.replaceChildren();
+  day.hidden=selectedState==='event';
+  document.querySelector('.day-events .side-note').hidden=selectedState==='event';
   if(selectedState==='event'&&selectedEvent){renderEventReview();return;}
   if(['day','volume'].includes(selectedState)&&bars[focus]){renderDayReview(bars[focus]);return;}
   if(!near.length)panel.append(text('p',chosen?'附近没有已加载公告，可切回全部日期。':same?(feed.loading?'正在采集公告，行情可独立浏览。':feed.status||'暂无公告。'):'请重新选择证券以同步公告。'));
@@ -325,6 +333,7 @@ function renderEventReview(){
   const meta=document.createElement('div');meta.className='event-meta';
   meta.append(text('span',category),text('span',displayTime(item)),text('span','关联交易日 '+eventDate),text('span',item.source),text('span',core.status));root.append(meta);
   const title=text('strong',item.title);title.className='review-title';root.append(title);
+  if(core.text){root.append(text('h4','公告核心事实与关键原文'),text('p',core.text),text('small','摘自清洗后原文，仅展示已提取内容；具体条款请核对官方公告。'));}
   const link=document.createElement('a');link.href=item.url;link.target='_blank';link.rel='noopener noreferrer';link.textContent='打开巨潮公告原文 ↗';root.append(link);
   if(!review)root.append(text('p','正在读取关联交易日及后续表现…'));
   else if(review.error)root.append(text('p',review.error));
@@ -343,7 +352,6 @@ function renderEventReview(){
     root.append(text('p',`收盘收益以 ${review.event_date} 个股收盘价 ${value(bar?.close)} 元及沪深300同期收盘点位 ${value(review.index_close)} 为起点。`));
     if(review.status==='stale')root.append(text('small','复盘数据使用旧缓存。'));
   }
-  if(core.text){root.append(text('h4','公告关键原文片段'),text('p',core.text),text('small','摘自清洗后原文，数字和日期可在下方全文或 PDF 核对。'));}
   const open=text('button','查看清洗后文本与原文对照');open.className='review-open';open.onclick=()=>{$('intel').scrollIntoView({block:'start'});};root.append(open);
   root.append(text('small','以上为事件附近的事后市场统计，只表示时间关联，不表示因果关系。价格不复权，分红除息会使价格收益不同于投资总收益。'));
 }
@@ -372,7 +380,7 @@ async function loadComparison(n=days,refresh=false){
     const root=$('relative-summary');
     root.replaceChildren(text('small',result.start+' — '+result.end+' · '+comparisonRangeLabel(n)+' · 个股与指数使用相同交易日'),
       ...cards.map(([k,v])=>{const node=document.createElement('div');node.append(text('small',k),text('strong',v));return node;}),
-      text('small',`来源 ${result.source} · ${result.status==='stale'||result.stock_status==='stale'?'更新失败，使用缓存':result.status==='cache'?'本地缓存':'已连接'} · 成功获取 ${result.fetched_at.slice(5,16).replace('T',' ')} 北京时间`));
+      text('small',`来源 ${data.source}（个股与沪深300） · ${result.status==='stale'||result.stock_status==='stale'?'更新失败，使用缓存':result.status==='cache'?'本地缓存':'已连接'} · 成功获取 ${result.fetched_at.slice(5,16).replace('T',' ')} 北京时间`));
     if(chartMode==='relative')drawComparison(result);
   }catch(error){
     if(req!==comparisonController||error.name==='AbortError')return;
@@ -383,7 +391,7 @@ async function loadComparison(n=days,refresh=false){
 function drawComparison(result){
   const L=window.LightweightCharts,root=$('relative-canvas');
   comparisonChart?.remove();root.replaceChildren();
-  comparisonChart=L.createChart(root,{autoSize:true,attributionLogo:false,layout:{background:{type:L.ColorType.Solid,color:'#10141b'},textColor:'#aab6c8',fontSize:11},
+  comparisonChart=L.createChart(root,{autoSize:true,layout:{attributionLogo:false,background:{type:L.ColorType.Solid,color:'#10141b'},textColor:'#aab6c8',fontSize:11},
     grid:{vertLines:{color:'#1c222d'},horzLines:{color:'#222935'}},rightPriceScale:{borderVisible:false,minimumWidth:60},
     timeScale:{borderVisible:false,minBarSpacing:.6},crosshair:{mode:L.CrosshairMode.Normal},localization:{locale:'zh-CN',dateFormat:'yyyy-MM-dd'}});
   const stock=comparisonChart.addSeries(L.LineSeries,{color:'#71d5ff',lineWidth:3,title:data.name+' 累计收益',priceFormat:{type:'custom',formatter:v=>value(v)+'%'}});

@@ -151,7 +151,18 @@
 
 #daily-source span{display:inline-block}
 #daily-source span+span::before{content:' · ';white-space:pre}
+.market-data-details{display:inline-block;position:relative;margin-left:8px;color:#9fb0c5;font-size:11px;z-index:5}
+.market-data-details>summary{cursor:pointer;list-style:none;border:1px solid #303b49;border-radius:5px;padding:3px 7px}
+.market-data-details>summary::-webkit-details-marker{display:none}
+.market-data-details[open]>summary{color:#cbe9fa;border-color:#53718b}
+.market-data-detail-body{display:grid;gap:5px;position:absolute;right:0;top:calc(100% + 6px);min-width:250px;padding:10px 12px;background:#171e28;border:1px solid #3a4554;border-radius:8px;box-shadow:0 8px 24px #0008}
+.market-data-detail-body span{background:none!important;border:0!important;border-radius:0!important;padding:0!important;margin:0!important;color:#bdc9d8!important}
+.market-data-detail-body a{color:#83d6ff}
+#daily-source.warning .source-summary{color:#ffd28c}
+#daily-source span.source-summary{background:none;border:0;border-radius:0;padding:0;margin:0;color:#aebdd0;font-weight:400}
 @media(max-width:710px){
  #daily-source span{display:block}
  #daily-source span+span::before{content:''}
+ .market-data-details{display:block;margin:5px 0 0}
+ .market-data-detail-body{left:0;right:auto;min-width:min(280px,calc(100vw - 44px))}
 }
