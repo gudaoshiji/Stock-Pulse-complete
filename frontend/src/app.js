@@ -3,8 +3,15 @@ import {api, intelApi} from './api.js';
 import {initIntel} from './intel.js';
 
 const $=id=>document.getElementById(id);
-const config=await api.config();
-if(config.market_mode!=='real')throw new Error('正式页面只允许 real 行情模式');
+// The watch directory and previously cached quotes must remain usable if the
+// separate mode-check endpoint is slow or unavailable. Market data routes in
+// this page return real data or an explicit unavailable response, never Mock.
+api.config().then(config=>{
+  if(config.market_mode!=='real')marketMessage('当前服务未处于正式真实行情模式，报价仅显示真实数据或不可用状态。');
+}).catch(()=>{
+  const status=$('directory-status');
+  if(status)status.textContent='运行模式检查暂不可用，证券列表照常显示；行情只使用真实数据或明确的不可用状态。';
+});
 const fmt=(n,d=2)=>n==null?'—':n.toLocaleString('zh-CN',{minimumFractionDigits:d,maximumFractionDigits:d});
 const signed=n=>`${n>0?'+':n<0?'−':''}${fmt(Math.abs(n))}`;
 const compact=n=>n==null?'—':n>=1e8?`${(n/1e8).toFixed(2)}亿`:n>=1e4?`${(n/1e4).toFixed(2)}万`:fmt(n,0);
@@ -16,6 +23,7 @@ function marketLabel(s){return `${({CN_A:'A股',CN_NEEQ:'新三板',HK:'港股'}
 function dailySupported(s){return s.market==='CN_A'&&['SSE','SZSE'].includes(s.exchange);}
 
 let selected=null, searchController=null, searchTimer=0, searchSeq=0, selectionSeq=0, directoryObserver=null;
+const cardRequests=new Set();
 let saved=[];
 try{saved=JSON.parse(readPref('pulse-saved')||'[]').filter(s=>typeof s.security_id==='string'&&s.security_id.startsWith('CN_A:'));}catch{}
 
@@ -105,19 +113,23 @@ const featured=[
 let directory='CN';
 async function loadCard(button,security){
   if(button.dataset.loaded==='true')return;button.dataset.loaded='true';button.querySelector('.watch-status').textContent='正在读取真实日线…';
+  const controller=new AbortController();cardRequests.add(controller);
   try{
-    const result=await api.daily(security.stock_code);
+    const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(8000)]);
+    const result=await api.daily(security.stock_code,signal);
     if(result.security_id!==security.security_id||!result.bars?.length)throw new Error('证券标识不一致或暂无历史日线');
     const last=result.bars.at(-1);button.querySelector('strong').textContent=result.name;
     button.querySelector('small').textContent=`${security.stock_code} · ${last.date}`;
     button.querySelector('.watch-price').textContent=fmt(last.close);
     const status=button.querySelector('.watch-status');status.textContent=`${signed(last.change_pct||0)}% · ${result.status==='stale'?'旧缓存':result.status==='cache'?'本地缓存':'真实日线'}`;
     status.classList.add(direction(last.change_pct||0));const spark=miniChart(result.bars.slice(-22));spark.classList.add(direction(last.change_pct||0));button.append(spark);
-  }catch(error){button.dataset.loaded='false';button.querySelector('.watch-status').textContent='真实行情暂不可用 · 点此重试';button.title=error.message;}
+  }catch(error){button.dataset.loaded='false';if(error.name==='AbortError')return;button.querySelector('.watch-status').textContent='真实行情暂不可用 · 点此重试';button.title=error.message;}
+  finally{cardRequests.delete(controller);}
 }
 function renderDirectory(){
   const items=directory==='saved'?saved:featured;
   document.querySelectorAll('[data-directory-market]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.directoryMarket===directory)));
+  for(const request of cardRequests)request.abort();cardRequests.clear();
   directoryObserver?.disconnect();directoryObserver=new IntersectionObserver(entries=>{
     for(const entry of entries)if(entry.isIntersecting){directoryObserver.unobserve(entry.target);loadCard(entry.target,entry.target.security);}
   },{rootMargin:'140px'});
@@ -131,6 +143,7 @@ function renderDirectory(){
   updateWatchButtons();
 }
 document.querySelectorAll('[data-directory-market]').forEach(b=>b.onclick=()=>{directory=b.dataset.directoryMarket;renderDirectory();});
+$('directory-reload').onclick=()=>renderDirectory();
 
 $('symbol').addEventListener('input',()=>{clearTimeout(searchTimer);searchSeq++;searchController?.abort();hideSuggestions();if($('symbol').value.trim().length>=2)searchTimer=setTimeout(updateSuggestions,500);});
 $('symbol').addEventListener('focus',()=>{if($('symbol').value.trim().length>=2)updateSuggestions();});
@@ -154,5 +167,5 @@ $('search-form').addEventListener('submit',async e=>{
 
 function theme(dark){document.body.classList.toggle('dark',dark);$('theme').textContent=dark?'浅色模式':'深色模式';$('theme').setAttribute('aria-pressed',String(dark));savePref('pulse-theme',dark?'dark':'light');}
 $('theme').onclick=()=>theme(!document.body.classList.contains('dark'));theme(readPref('pulse-theme')==='dark');
-initIntel();renderDirectory();
+renderDirectory();initIntel();
 const initial=featured[0];$('symbol').value=`${initial.company_name} ${initial.stock_code}`;selectSecurity(initial,{scroll:false});

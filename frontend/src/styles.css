@@ -88,6 +88,7 @@ body{background:var(--page);color:var(--page-ink)}body.dark{color-scheme:dark;--
 .market-tabs,.board-tabs{display:flex;gap:8px;overflow-x:auto;scrollbar-width:thin}
 .market-tabs button,.board-tabs button{flex:none;border:1px solid var(--page-line);border-radius:999px;padding:8px 14px;background:var(--card);color:var(--page-muted);font-size:12px}
 .market-tabs button[aria-pressed=true],.board-tabs button[aria-pressed=true]{border-color:var(--page-accent);background:color-mix(in srgb,var(--page-accent) 10%,var(--card));color:var(--page-accent)}
+.market-tabs #directory-reload{margin-left:auto;border-color:var(--page-accent);color:var(--page-accent)}
 .directory-status{margin:13px 0;color:var(--page-muted);font-size:11px;line-height:1.7}
 .watch-section{padding-top:48px}
 .watchlist{grid-template-columns:repeat(4,minmax(0,1fr))}
