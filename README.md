@@ -2,8 +2,8 @@
 
 Pulse 是前后端分离的中文股票行情与场外信息课程项目：FastAPI + 原生 JavaScript、SQLite 和本地 Lightweight Charts，无前端构建步骤。
 
-- **feature/market-dashboard（第三次作业，本地开发）** 默认只查看真实沪深A股历史日线。数据来自腾讯证券，公告来自巨潮资讯。详见[第三次作业验收](MARKET_DASHBOARD_ACCEPTANCE.md)、[行情口径与数据来源](docs/market-dashboard.md)和[学校服务器操作步骤](docs/market-deployment.md)。尚未发布或部署。
-- **main / v1.1.0**：第二次课程作业交付代码，真实巨潮公告采集、清洗、SQLite 去重入库、前端对照和可选相关性排序。本地最终验收通过，学校服务器由项目所有者手动部署。
+- **v1.2.0（第三次作业正式归档）** 基于 `feature/market-dashboard`，正式入口默认只查看真实沪深A股历史日线。数据来自腾讯证券，公告来自巨潮资讯。详见[第三次作业验收](MARKET_DASHBOARD_ACCEPTANCE.md)、[行情口径与数据来源](docs/market-dashboard.md)和[学校服务器操作步骤](docs/market-deployment.md)。GitHub发布不代表已部署至学校服务器，也不代表数据内容公开展示授权已获确认。
+- **v1.1.0**：第二次课程作业的历史基线，真实巨潮公告采集、清洗、SQLite 去重入库、前端对照和可选相关性排序。
 - **v1.0.0**：第一次课程 Mock 稳定版，原标签和代码保留供回滚。
 - **feature/a-share-intel**：保留本次开发历史；`feature/real-data` 独立保存，未合并。
 - [原学校网站地址](http://bupt.ibyteai.com:22988/) 沿用不变。本次未向服务器部署，不能把该网址当作新版已经上线的证据。
