@@ -4,6 +4,8 @@
 
 - GET `/api/v1/market/600519/daily?start=2026-01-01&end=2026-12-16&period=day&refresh=false`。股票可带 SH/SZ 前后缀。start/end 可省，闭区间。period 为 day、week 或 month，refresh 强制检查上游。返回 security_id、name、source、adjustment、timezone、volume_unit、amount_unit、fetched_at、last_day、status、period 和升序 bars。last_day 是缓存最新交易日。查询日期限定输出，提前保留历史用于预热，end 在聚合前截断。范围外返回空数组。仅查询已积累的窗口，不回补任意远期历史。
 - GET `/api/v1/market/600519/benchmark?refresh=false`。按最近 5、20、60、120、250 个交易间隔返回 returns。每项含 start、end、stock_pct、index_pct、excess_pp，端点不齐为 null。指数标识 INDEX:SSE:000300。refresh 在这里针对指数。
+- GET `/api/v1/market/600519/comparison?sessions=65&refresh=false`。返回相同交易日交集的 `points`，每项 `stock_pct`、`index_pct` 都以 `start` 的 0% 为基线。sessions 为两端间交易日数，0 表示可用全量；最多640。返回实际 start/end、三项区间结果和双方缓存状态。沪深300不可用时返回503，不影响daily端点。
+- GET `/api/v1/market/600519/events/2026-12-14` 是事后事件复盘专用端点。返回T日OHLC、沪深300、20日量均值，以及以实际个股交易日计算的T+1/3/5/10收盘收益；双方日期必须相同。结果状态 `available`、`not_due`、`insufficient` 或 `missing`。该端点不属于daily bars技术特征，AI特征流水线和回测特征构造必须排除；仅在事件复盘上下文中读取。
 - 状态 network / cache / stale 表示刚从上游通过校验、命中检查缓存、上游失败使用旧缓存。无可用行情报 503，代码、交易所或参数不合法报 422。字段定义见 [行情文档](market-dashboard.md) 和 FastAPI /docs。
 - 健康检查的 data_source=mock 对应旧接口，新增 daily_source=tencent 和 daily_adjustment=none。健康检查不联网，不能证明当时外部接口可用。
 

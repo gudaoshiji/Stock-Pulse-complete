@@ -48,6 +48,11 @@ with httpx.Client(base_url="http://127.0.0.1:"+os.environ["PORT"],timeout=240,tr
         assert d["status"]=="network" and len(d["bars"])>250 and d["bars"][-1]["macd"] is not None
         print(d["security_id"],d["last_day"],len(d["bars"]))
     print(c.get("/api/v1/market/600519/benchmark").raise_for_status().json()["returns"]["20"])
+    series=c.get("/api/v1/market/600519/comparison?sessions=3").raise_for_status().json()
+    assert series["points"][0]["stock_pct"]==series["points"][0]["index_pct"]==0
+    event=c.get("/api/v1/market/600519/events/2026-12-14").raise_for_status().json()
+    print(event["event_date"],event["windows"])
+    assert event["bar"]["close"]==1539.8 and event["windows"][1]["target_date"]=="2026-12-17"
     f=c.post("/api/intel/fetch",json={"query":"600519","market":"CN_A","limit":10}).raise_for_status().json()
     print(f["security_id"],f["total"],f["failed"])
     assert f["security_id"]=="CN_A:SSE:600519" and f["total"]>f["failed"]

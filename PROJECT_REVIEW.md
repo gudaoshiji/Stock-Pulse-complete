@@ -1,6 +1,6 @@
 ## 2026-12-17 第三次作业本地复核
 
-当前开发分支 feature/market-dashboard，起点 v1.1.0。实际执行 python -m pytest -q、python -m pip check、node --test tests/events.test.mjs、npm --prefix frontend run check、python tests/e2e.py http://127.0.0.1:18317、python tests/dashboard_e2e.py http://127.0.0.1:18317。72 项 Python 和 2 项 JS 测试通过，旧行情演示与新看板 Chromium 回归通过。真实数据范围、模拟故障、Linux 检查与限制见[本地验收](MARKET_DASHBOARD_ACCEPTANCE.md)。未推送、合并或接触学校服务器。
+当前开发分支 feature/market-dashboard，起点 v1.1.0。实际执行 python -m pytest -q、python -m pip check、node --test tests/events.test.mjs、npm --prefix frontend run check、python tests/e2e.py http://127.0.0.1:18317、python tests/dashboard_e2e.py http://127.0.0.1:18317。76项 Python 和2项JS测试通过，旧行情演示与新看板 Chromium 回归通过。实测对比沪深300共同0%起点、贵州茅台12月14日公告事件T+3和12月17日行情。真实数据范围、模拟故障、Linux检查与限制见[本地验收](MARKET_DASHBOARD_ACCEPTANCE.md)。未推送、合并或接触学校服务器。
 
 # 项目自审记录（本地生成版）
 
