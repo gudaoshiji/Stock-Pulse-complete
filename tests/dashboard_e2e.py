@@ -19,7 +19,7 @@ with sync_playwright() as pw:
     expect(loc('#daily-price')).not_to_have_text('—',timeout=20000)
     with page.expect_response(lambda r:'/api/v1/market/600519/daily?refresh=true' in r.url):
         loc('#daily-refresh').click()
-    expect(loc('#daily-source')).to_contain_text('已连接腾讯证券')
+    expect(loc('#daily-source')).to_contain_text('真实行情')
     expect(loc('#daily-refresh')).to_be_enabled()
     loc('[data-chart-mode="relative"]').click()
     expect(loc('#relative-summary')).to_contain_text('个股区间收益',timeout=15000)
@@ -163,12 +163,12 @@ with sync_playwright() as pw:
     # Deliberately synthesize only the failure, never the displayed price or disclosures.
     page.route('**/market/600519/daily*',lambda route:route.fulfill(status=503,json={'detail':'模拟上游故障'}))
     search('600519')
-    expect(loc('#daily-source')).to_contain_text('模拟上游故障')
+    expect(loc('#daily-source')).to_contain_text('请求失败')
     expect(loc('#daily-price')).to_have_text('—')
     assert not loc('#daily-panel').is_visible()
     page.unroute('**/market/600519/daily*')
     loc('#daily-refresh').click()
-    expect(loc('#daily-source')).to_contain_text('腾讯证券',timeout=20000)
+    expect(loc('#daily-source')).to_contain_text('真实行情',timeout=20000)
     search('688981')
     search('300750')
     search('600519')

@@ -26,12 +26,15 @@ python3 -m venv .venv
 .venv/bin/python -m pip install -r backend/requirements.txt
 .venv/bin/python -m pip check
 export HOST=127.0.0.1 PORT=18329
+export MARKET_MODE=real
 export MARKET_DB="$NEW/.run/data/market.sqlite3"
 export A_SHARE_INTEL_DB="$NEW/.run/data/intel.sqlite3"
 bash scripts/manage.sh start
 bash scripts/manage.sh status
 curl -fsS "http://$HOST:$PORT/api/v1/health"
 ```
+
+预检必须确认 `market_mode=real` 和 `data_source=real`。正式页面没有Mock入口。若需要运行旧行情回归，只能在独立测试进程中设置 `MARKET_MODE=test`，测试入口为 `/demo?demo=1`，不得把该环境暴露给正式用户。
 
 无须 Node、浏览器插件、API Key、AkShare 或 pandas。服务脚本默认单进程。端口若已占用，先换用空闲旁路端口。管理脚本依赖 Linux /proc。变量由启动进程继承，.env.example 不自动加载。
 

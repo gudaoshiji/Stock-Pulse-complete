@@ -2,23 +2,23 @@
 
 Pulse 是前后端分离的中文股票行情与场外信息课程项目：FastAPI + 原生 JavaScript、SQLite 和本地 Lightweight Charts，无前端构建步骤。
 
-- **feature/market-dashboard（第三次作业，本地开发）** 默认查看贵州茅台真实历史日线。数据来自腾讯证券，公告来自巨潮资讯。详见[第三次作业验收](MARKET_DASHBOARD_ACCEPTANCE.md)、[行情口径与数据来源](docs/market-dashboard.md)和[学校服务器操作步骤](docs/market-deployment.md)。尚未发布或部署。
+- **feature/market-dashboard（第三次作业，本地开发）** 默认只查看真实沪深A股历史日线。数据来自腾讯证券，公告来自巨潮资讯。详见[第三次作业验收](MARKET_DASHBOARD_ACCEPTANCE.md)、[行情口径与数据来源](docs/market-dashboard.md)和[学校服务器操作步骤](docs/market-deployment.md)。尚未发布或部署。
 - **main / v1.1.0**：第二次课程作业交付代码，真实巨潮公告采集、清洗、SQLite 去重入库、前端对照和可选相关性排序。本地最终验收通过，学校服务器由项目所有者手动部署。
 - **v1.0.0**：第一次课程 Mock 稳定版，原标签和代码保留供回滚。
 - **feature/a-share-intel**：保留本次开发历史；`feature/real-data` 独立保存，未合并。
 - [原学校网站地址](http://bupt.ibyteai.com:22988/) 沿用不变。本次未向服务器部署，不能把该网址当作新版已经上线的证据。
-沪深 A 股提供不复权日线，非实时。Mock 仅在演示入口或标明模拟的卡片中显示，真实源失败不补模拟值。候选标签仅说明文本关联，不代表市场影响或投资建议。
+正式页面只显示真实沪深A股不复权历史日线，真实源失败时显示同证券缓存或不可用状态。Mock仅保留在显式测试模式，候选标签仅说明文本关联，不代表市场影响或投资建议。
 
 ## 第三次作业快速体验
 
-1. 启动下方服务，打开 [本地行情看板](http://127.0.0.1:8000/#market)。搜索 000858 或五粮液，按名称命中多条时选择深交所股票。点击「＋ 自选」后可以从「我的自选」复访。原样本入口为 [Mock 演示](http://127.0.0.1:8000/?demo=1#market)。
+1. 启动下方服务，打开 [本地行情看板](http://127.0.0.1:8000/#market)。默认展示贵州茅台真实日线。搜索000858或五粮液，按名称命中多条时选择深交所股票。点击「＋ 自选」后可以从「我的自选」复访。旧Mock页面只在 `MARKET_MODE=test` 时通过 `/demo?demo=1` 提供。
 2. 鼠标悬停看三图读数，滚轮缩放，按住横拖。图表上方切换“行情走势 / 对比沪深300”。两条累计收益曲线从共同起点0%计算，摘要随1月、3月、半年、1年和全部区间更新。可切换 MA、BOLL、MACD/RSI、公告和放量标记。周月线重算指标，CSV 导出当前周期加载的全部记录。
 3. 点击日 K 查看当日行情和附近公告。点击公告进入事件复盘，图表锁定关联交易日，右侧显示分类、原文片段、T日表现和T+1/3/5/10事后收益。点击「返回全部公告」退出，再查看下方完整原文与清洗对照。橙箭头表示成交量达到前20日均量两倍。所有事件关系只说明时间相邻，不表示因果。
 4. 默认 15 分钟内复用行情。徽标分别显示真实来源、读取方式、数据日、最后获取时间和当前北京时间。「更新日线」强制检查；失败且旧库可用时提示旧缓存，空库失败可重试。上游为网页接口，可能限流或改变格式。
 
 ## 本地启动（本分支推荐入口）
 
-需要 Python 3.10+。不需要 Node、Docker、数据库服务或真实行情 API Key。沿用 backend/requirements.txt 中的 httpx，未增加运行期 Python 依赖。图表库 5.0.9 已随源码保存，浏览器需支持现代 JS、Canvas 和 AbortSignal.any。在仓库根目录创建全新虚拟环境；不要复用别人的虚拟环境目录。
+需要 Python 3.10+。默认 `MARKET_MODE=real`，不需要 Node、Docker、数据库服务或真实行情 API Key。沿用 backend/requirements.txt 中的 httpx，未增加运行期 Python 依赖。图表库 5.0.9 已随源码保存，浏览器需支持现代 JS、Canvas 和 AbortSignal.any。在仓库根目录创建全新虚拟环境；不要复用别人的虚拟环境目录。
 
 Windows PowerShell：
 
@@ -27,6 +27,7 @@ py -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r backend/requirements.txt
 $env:MARKET_DB = Join-Path (Get-Location) '.run/data/market.sqlite3'
 $env:A_SHARE_INTEL_DB = Join-Path (Get-Location) '.run/data/stock_intel.sqlite3'
+$env:MARKET_MODE = 'real'
 .\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
 ```
 
@@ -37,6 +38,7 @@ python3 -m venv .venv
 .venv/bin/python -m pip install -r backend/requirements.txt
 export MARKET_DB="$PWD/.run/data/market.sqlite3"
 export A_SHARE_INTEL_DB="$PWD/.run/data/stock_intel.sqlite3"
+export MARKET_MODE=real
 bash scripts/start.sh
 ```
 
@@ -46,17 +48,17 @@ bash scripts/start.sh
 
 `A_SHARE_INTEL_DB`不设时默认`backend/data/a_share_intel.sqlite3`；推荐使用上述`.run/`路径，将数据库、日志及可能的SQLite附属文件一起留在Git忽略目录。`.env.example`仅是变量说明，程序**不会自动读取`.env`**，须使用当前终端环境变量或经审查的服务配置。
 
-**暂不要使用5173开发代理完成场外信息采集**：现有`scripts/dev_frontend.py`只实现GET，POST获取返回501；15秒代理超时也不适合长PDF批次。股票Mock查询及GET代理可用，场外信息验收统一从8000同源入口进行。
+**暂不要使用5173开发代理完成场外信息采集**：现有`scripts/dev_frontend.py`只实现GET，POST获取返回501；15秒代理超时也不适合长PDF批次。正式行情统一从真实日线接口读取；旧Mock查询只在独立测试进程可用，场外信息验收统一从8000同源入口进行。
 
 ## 功能与从空库复现 CP1–CP3
 
-1. 使用 ?demo=1 入口查询Mock行情，支持示例股票/指数、周期、K线、缩放/拖动、深浅色及涨跌颜色切换。
+1. 正式入口只查询真实沪深A股。旧Mock行情用于自动化测试，启动测试服务时显式设置 `MARKET_MODE=test`，然后打开 `/demo?demo=1`。
 2. 在顶部搜索证券代码或名称，选择带市场和交易所的候选。系统先展示本地已采集资讯，再自动检查巨潮近180天公告，即使本地已有少量记录也会更新。相同证券和数据窗5分钟内会命中本地检查缓存；手动“更新该证券公告”会强制检查。北交所可用`BJ920002`，港股可用`HK00700`或`00700.HK`；旧新三板代码如`NEEQ430047`会按巨潮公告返回的现行`secCode`归一到北交所证券。
 3. 每页最多10条；来源有更多公告时点击“加载更多”按巨潮分页继续读取，列表默认按发布时间排序。下载/解析PDF可能需数秒至数十秒；更新过程中已有资讯仍会显示。开发验收统计仍在折叠区域。
 4. 选中一条，查看标题、来源、发布时间、原文链接与原始/清洗文本对照；时间缺失/低质量正文有明确状态，不造正文。原始HTML只作纯文本展示。
 5. 普通关键词（如公告标题词）只检索本地已采集内容；证券代码/名称搜索会调用巨潮证券候选并按需采集公告。空输入不会触发查询；全部入库记录只在折叠的开发验收入口显式打开。沪深、北交所及港股完成小批量真实端到端验收；巨潮对新三板旧代码返回的是当前北交所`secCode`，独立新三板公告覆盖尚未证实。不能据此宣称各市场全量覆盖。历史代码/别名按巨潮公告证券字段归一，多候选时由用户选择市场、交易所和代码。
 
-这些操作需要本地网络能够访问巨潮域名；无网络时仍可查询自己的已入库内容和使用Mock行情，不能把外部采集失败当作成功空数据。接口详情：[docs/api-contract.md](docs/api-contract.md)。
+这些操作需要本地网络能够访问腾讯证券和巨潮域名。无网络时可查询已有真实缓存和已入库公告，空缓存的行情显示不可用，不能生成模拟价格。接口详情：[docs/api-contract.md](docs/api-contract.md)。
 
 最小API复现（另开PowerShell，服务保持运行）：
 
@@ -86,7 +88,7 @@ python -m pytest backend/tests research/juflow/test_intel_pipeline.py -q
 python scripts/smoke.py
 ```
 
-本分支本地回归为76项 Python 测试通过（含原58项）；另有2项公告日期映射测试通过。WSL Ubuntu空库启动、真实贵州茅台与五粮液日线和公告幂等采集通过。`python tests/dashboard_e2e.py http://127.0.0.1:8000` 覆盖真实公告复盘、T+收益及同期收益对比。有关学校服务器和授权的未验证项见[验收报告](MARKET_DASHBOARD_ACCEPTANCE.md)。若已装Node，可运行`npm --prefix frontend run check`，不是网页启动必需条件。浏览器测试需要Chromium，先启动本地服务：
+本分支本地回归为78项 Python 测试通过（含原58项）；另有2项公告日期映射测试通过。WSL Ubuntu空库启动、真实贵州茅台与五粮液日线和公告幂等采集通过。`python tests/real_mode_e2e.py http://127.0.0.1:8000` 覆盖正式页面无Mock与失败不回退；`python tests/e2e.py http://127.0.0.1:8000` 需要另起 `MARKET_MODE=test` 的测试服务。有关学校服务器和授权的未验证项见[验收报告](MARKET_DASHBOARD_ACCEPTANCE.md)。若已装Node，可运行`npm --prefix frontend run check`，不是网页启动必需条件。浏览器测试需要Chromium，先启动本地服务：
 
 ```bash
 python -m playwright install chromium

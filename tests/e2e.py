@@ -1,4 +1,4 @@
-"""Run against a live server: python tests/e2e.py [http://127.0.0.1:8000]."""
+"""Run against an explicit test server: MARKET_MODE=test python tests/e2e.py [http://127.0.0.1:8000]."""
 import os, sys
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
@@ -12,7 +12,7 @@ with sync_playwright() as p:
     errors=[]; successful=[]
     page.on('pageerror',lambda e:errors.append(str(e)))
     page.on('response',lambda r:successful.append(r.url) if '/api/v1/' in r.url and r.status==200 else None)
-    page.goto(url.rstrip('/')+'/?demo=1')
+    page.goto(url.rstrip('/')+'/demo?demo=1')
     expect(page.locator('#stock-meta')).to_contain_text('AAPL',timeout=15000)
     original=page.locator('#price').inner_text()
     page.locator('#symbol').fill('nvda');page.locator('#symbol').press('Enter')

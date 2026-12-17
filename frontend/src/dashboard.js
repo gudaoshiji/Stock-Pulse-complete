@@ -34,7 +34,7 @@ function summary() {
   $('daily-metrics').replaceChildren(...fields.map(([k,v])=>{
     const f=document.createElement('div');f.append(text('dt',k),text('dd',v));return f;
   }));
-  const label={network:'已连接腾讯证券',cache:'已读取本地缓存',stale:'腾讯刷新失败 · 当前仍显示本地缓存'}[data.status];
+  const label={network:'已连接真实行情',cache:'已读取真实行情缓存',stale:'腾讯请求失败 · 当前仍显示同证券缓存'}[data.status];
   const source=$('daily-source');
   source.replaceChildren(text('span','真实历史日线'),text('span',data.source),text('span','不复权'),
     text('span','最新交易日 '+b.date),text('span','成功获取 '+data.fetched_at.slice(5,16).replace('T',' ')+' 北京时间'),
@@ -75,7 +75,7 @@ function draw() {
   if(!L)throw new Error('本地图表库加载失败');
   const node=$('daily-canvas');
   chart=L.createChart(node,{
-    autoSize:true, layout:{background:{type:L.ColorType.Solid,color:'#10141b'},textColor:'#9ba8ba',fontSize:11,
+    autoSize:true,attributionLogo:false,layout:{background:{type:L.ColorType.Solid,color:'#10141b'},textColor:'#9ba8ba',fontSize:11,
       panes:{separatorColor:'#2a313e',separatorHoverColor:'#59718c',enableResize:false}},
     grid:{vertLines:{color:'#1c222d'},horzLines:{color:'#222935'}},
     rightPriceScale:{borderVisible:false,minimumWidth:64},timeScale:{borderVisible:false,minBarSpacing:.25},
@@ -107,7 +107,7 @@ function draw() {
   focus=-1;activeItem=null;layers();range(days);
 }
 export function recolor(){
-  $('daily-colors').textContent=$('color-label').textContent;
+  $('daily-colors').textContent=document.body.classList.contains('reverse')?'绿涨红跌':'红涨绿跌';
   if(!chart)return;
   const css=getComputedStyle(document.body);
   const up=css.getPropertyValue('--up').trim(),down=css.getPropertyValue('--down').trim();
@@ -134,7 +134,7 @@ export async function showDaily(s,refresh=false){
   closeDaily();
   active=s;
   const req=controller=new AbortController();
-  $('legacy').hidden=true;$('daily').hidden=false;$('daily-panel').hidden=true;
+  $('real-market-unavailable').hidden=true;$('daily').hidden=false;$('daily-panel').hidden=true;
   $('daily-name').textContent=s.company_name||s.stock_code;
   $('daily-code').textContent=(s.exchange==='SSE'?'沪 A':'深 A')+'  '+s.stock_code;
   $('daily-price').textContent='—';$('daily-change').textContent='';$('daily-metrics').replaceChildren();
@@ -150,12 +150,14 @@ export async function showDaily(s,refresh=false){
     document.dispatchEvent(new CustomEvent('pulse-quote',{detail:{...s,company_name:data.name}}));
   }catch(err){
     if(controller!==req)return;
-    const msg=err.name==='TimeoutError'?'行情请求超时':err instanceof TypeError?'行情服务无法连接':err.message;
-    $('daily-source').className='warning';$('daily-source').textContent=msg+' · 可点击更新日线重试';
-  }finally{if(controller===req){$('daily-refresh').disabled=false;$('daily-refresh').textContent='更新日线';}}
+    const msg=err.name==='TimeoutError'?'行情请求超时':err instanceof TypeError?'无法连接腾讯证券行情服务':'真实行情暂不可用';
+    $('daily-price-label').textContent='暂无可用真实行情';$('daily-source').className='warning';
+    $('daily-source').replaceChildren(text('span','腾讯证券请求失败'),text('span','当前证券没有可用历史缓存'),text('span',msg));
+    $('daily-panel').hidden=true;$('daily-price').textContent='—';$('daily-change').textContent='';$('daily-metrics').replaceChildren();
+  }finally{if(controller===req){$('daily-refresh').disabled=false;$('daily-refresh').textContent=data?.status==='stale'?'重试刷新':'更新日线';}}
 }
 $('daily-refresh').onclick=()=>active&&showDaily(active,true);
-$('daily-colors').onclick=()=>$('colors').click();
+$('daily-colors').onclick=()=>{document.body.classList.toggle('reverse');$('daily-colors').textContent=document.body.classList.contains('reverse')?'绿涨红跌':'红涨绿跌';recolor();};
 for(const b of document.querySelectorAll('[data-days]'))b.onclick=()=>range(+b.dataset.days);
 for(const b of document.querySelectorAll('[data-layer]'))b.onclick=()=>{
   if(['macd','rsi'].includes(b.dataset.layer)){
@@ -370,7 +372,7 @@ async function loadComparison(n=days,refresh=false){
     const root=$('relative-summary');
     root.replaceChildren(text('small',result.start+' — '+result.end+' · '+comparisonRangeLabel(n)+' · 个股与指数使用相同交易日'),
       ...cards.map(([k,v])=>{const node=document.createElement('div');node.append(text('small',k),text('strong',v));return node;}),
-      text('small',`来源 腾讯证券 · ${result.status==='stale'||result.stock_status==='stale'?'更新失败，使用缓存':result.status==='cache'?'本地缓存':'已连接'} · 成功获取 ${result.fetched_at.slice(5,16).replace('T',' ')} 北京时间`));
+      text('small',`来源 ${result.source} · ${result.status==='stale'||result.stock_status==='stale'?'更新失败，使用缓存':result.status==='cache'?'本地缓存':'已连接'} · 成功获取 ${result.fetched_at.slice(5,16).replace('T',' ')} 北京时间`));
     if(chartMode==='relative')drawComparison(result);
   }catch(error){
     if(req!==comparisonController||error.name==='AbortError')return;
@@ -381,7 +383,7 @@ async function loadComparison(n=days,refresh=false){
 function drawComparison(result){
   const L=window.LightweightCharts,root=$('relative-canvas');
   comparisonChart?.remove();root.replaceChildren();
-  comparisonChart=L.createChart(root,{autoSize:true,layout:{background:{type:L.ColorType.Solid,color:'#10141b'},textColor:'#aab6c8',fontSize:11},
+  comparisonChart=L.createChart(root,{autoSize:true,attributionLogo:false,layout:{background:{type:L.ColorType.Solid,color:'#10141b'},textColor:'#aab6c8',fontSize:11},
     grid:{vertLines:{color:'#1c222d'},horzLines:{color:'#222935'}},rightPriceScale:{borderVisible:false,minimumWidth:60},
     timeScale:{borderVisible:false,minBarSpacing:.6},crosshair:{mode:L.CrosshairMode.Normal},localization:{locale:'zh-CN',dateFormat:'yyyy-MM-dd'}});
   const stock=comparisonChart.addSeries(L.LineSeries,{color:'#71d5ff',lineWidth:3,title:data.name+' 累计收益',priceFormat:{type:'custom',formatter:v=>value(v)+'%'}});
@@ -457,7 +459,7 @@ $('full-chart').onclick=async()=>{
 $('export-bars').onclick=()=>{
   if(!data||!bars.length)return;
   const columns=Object.keys(bars[0]);
-  const records=bars.map(b=>[data.security_id,period,'unadjusted','Tencent',data.fetched_at,...columns.map(k=>b[k])].join(','));
+  const records=bars.map(b=>[data.security_id,period,'unadjusted',data.source,data.fetched_at,...columns.map(k=>b[k])].join(','));
   const csv=[['security_id','period','adjustment','source','fetched_at',...columns].join(','),...records].join('\r\n');
   const link=document.createElement('a');
   link.href=URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8'}));

@@ -36,16 +36,25 @@
 - 2026-12-14事件当日个股 -0.14%，沪深300 +0.21%，当日超额 -0.36个百分点。此前20日均量420.38万股，当日276.09万股，约0.66倍。收盘价不复权，派息除息可能使价格收益与投资总收益不同。
 - 桌面截图为 `.run/event-review.png` 和 `.run/compare-mode.png`，移动端为 `.run/event-review-mobile.png`。它们属于本地私人验收证据，不纳入源码包。
 
+## 部署前真实模式收口
+
+- 正式页面默认 `MARKET_MODE=real`。首页默认贵州茅台真实日线，真实行情卡片按进入视野时读取腾讯证券；默认候选包括贵州茅台、宁德时代、比亚迪、招商银行、五粮液、中国平安、中芯国际、东方财富和平安银行。港股、美股和其他没有接入真实日线的行情目录按钮已移除。证券名称/代码搜索继续走巨潮证券识别，因此没有行情覆盖的证券仍可查看公告。
+- 正式 `frontend/index.html` 不再加载 Mock 搜索、报价、历史接口。`/api/v1/stocks/search`、`quote`、`history` 和 `/demo` 在real模式返回404。旧Mock代码复制到 `backend/dev/demo.html` 与 `frontend/src/demo.js`，只在显式 `MARKET_MODE=test` 或 `demo` 环境通过 `/demo?demo=1` 使用。默认启动脚本强制使用real，测试脚本明确打开demo路径。
+- 真实行情失败时，前端清空当前价格和指标，显示请求失败及重试；后端只会使用同一 `security_id` 的SQLite缓存并标记stale，空缓存返回不可用。没有自动使用Mock、上一只股票或固定价格。正式页面正文和真实模式浏览器截图未出现“Mock”或“模拟行情”。
+- Lightweight Charts 5.0.9 已设置 `attributionLogo=false`。官方 NOTICE、LICENSE 保留在 `frontend/vendor/lwc/`，页面底部提供 TradingView 可点击链接和版权文字。这个决定依据包内5.0.9 typings 的说明，前提是页面继续保留NOTICE署名和官网链接。
+- 正式浏览器验收包含默认真实行情、真实A股按需卡片、隐藏港美行情入口、Mock API 404和注入503后的空状态。测试模式另起端口运行原 `tests/e2e.py`，回归通过。
+- `python tests/real_mode_e2e.py http://127.0.0.1:18317` 通过，覆盖正式页面无Mock文字、默认贵州茅台、真实卡片、港美入口缺失和真实行情503后不显示价格。`python tests/e2e.py http://127.0.0.1:18318` 在显式 `MARKET_MODE=test` 端口通过，证明旧Mock回归已隔离。
+
 ## 自动化与浏览器
 
-- 基线58项通过。最终 python -m pytest -q 共76项通过，包含18项行情相关测试。Starlette 有一条 AnyIO 弃用警告。python -m pip check 无冲突。node --test tests/events.test.mjs 两项通过。npm --prefix frontend run check 通过。
-- python tests/e2e.py http://127.0.0.1:18317 验证旧版 Mock 查询、周期、缩放、颜色和失败重试。该脚本进入 ?demo=1。
+- 基线58项通过。最终 python -m pytest -q 共78项通过，包含真实模式 Mock 路由隔离测试。Starlette 有一条 AnyIO 弃用警告。python -m pip check 无冲突。node --test tests/events.test.mjs 两项通过。npm --prefix frontend run check 通过。
+- python tests/e2e.py http://127.0.0.1:18318 在显式 `MARKET_MODE=test` 服务验证旧版Mock查询、周期、缩放、颜色和失败重试，进入 `/demo?demo=1`。正式模式使用 `tests/real_mode_e2e.py`。
 - python tests/dashboard_e2e.py http://127.0.0.1:18317 正常流程观察到46个 HTTP 响应，未发现 HTTP 错误、控制台警告或未捕获 JS 异常。覆盖手动刷新、对比模式、共同0%起点、十字线、拖动、缩放、图层、异常放量详情、周/月重算、全屏、CSV、公告定位、T+复盘、自选、排序、详情对照和主题。视口宽1920、1366、1024、768、390、360均无页面横向溢出。快速切股产生预期取消请求。私有截图位于 .run/dashboard-tests/dashboard.png 与 mobile.png，复盘截图在 .run/event-review.png、.run/compare-mode.png 和 .run/event-review-mobile.png，未提交 Git。
 - 模拟部分单独执行。Playwright 拦截一次 600519 行情，注入503，确认清空报价并隐藏图表，解除拦截后真实刷新成功。快速切换 688981、300750、600519 时出现预期取消请求，最终价格与公告均为贵州茅台。离线单元测试使用合成序列、模拟断网及错误响应校验缓存、无未来数据、单位和异常处理，不能代替实际联网检查。
 
 ## 本机 Linux 复验
 
-WSL Ubuntu 22.04、Python 3.10.12。用 git archive 导出本轮功能提交 b7fc1ca，临时目录全新虚拟环境安装运行依赖和 pytest，pip check 正常，76项通过。空库通过 scripts/manage.sh 回环启动后，首页、本地图表脚本和API均返回200。新库联网请求贵州茅台、五粮液各取得640根日线，截至2026-12-17。对比端点共同起点2026-12-14的两条收益均为0%，T+3结果与Windows相同：贵州茅台 -1.805429%，沪深300 -0.142812%，超额 -1.662617个百分点。空库巨潮每批3条，首次新增3、重复0、失败0，第二次新增0、重复3、失败0。旁路服务已停止。此结果无法证明学校网络、映射或公开授权可用。
+WSL Ubuntu 22.04、Python 3.10.12。用 git archive 导出本轮功能提交，临时目录全新虚拟环境安装运行依赖和 pytest，pip check 正常，78项通过。空库通过 scripts/manage.sh 回环启动后，首页、本地图表脚本和API均返回200。新库联网请求贵州茅台、五粮液各取得640根日线，截至2026-12-17。对比端点共同起点2026-12-14的两条收益均为0%，T+3结果与Windows相同：贵州茅台 -1.805429%，沪深300 -0.142812%，超额 -1.662617个百分点。空库巨潮每批3条，首次新增3、重复0、失败0，第二次新增0、重复3、失败0。旁路服务已停止。此结果无法证明学校网络、映射或公开授权可用。
 
 ## 交付范围
 

@@ -32,6 +32,22 @@ def test_invalid():
     assert client.get('/api/v1/stocks/AAPL/history?range=3M').status_code==422
     assert client.get('/api/v1/stocks/zzzz/quote').status_code==404
 
+def test_mock_routes_are_disabled_in_real_mode(monkeypatch):
+    import backend.app.main as main
+    monkeypatch.setattr(main,'MOCK_ENABLED',False)
+    monkeypatch.setattr(main,'MARKET_MODE','real')
+    assert client.get('/api/v1/config').json()['market_mode']=='real'
+    assert client.get('/api/v1/stocks/search').status_code==404
+    assert client.get('/api/v1/stocks/AAPL/quote').status_code==404
+    assert client.get('/api/v1/stocks/AAPL/history').status_code==404
+    assert client.get('/api/v1/health').json()['data_source']=='real'
+
+def test_explicit_test_mode_contains_mock_demo_only():
+    response=client.get('/',follow_redirects=False)
+    assert response.status_code==307
+    assert response.headers['location']=='/demo?demo=1'
+    assert client.get('/demo?demo=1').status_code==200
+
 def test_alias_and_repeat():
     a=client.get('/api/v1/stocks/aapl/quote').json();b=client.get('/api/v1/stocks/AAPL/quote').json()
     assert a==b

@@ -7,7 +7,8 @@
 - GET `/api/v1/market/600519/comparison?sessions=65&refresh=false`。返回相同交易日交集的 `points`，每项 `stock_pct`、`index_pct` 都以 `start` 的 0% 为基线。sessions 为两端间交易日数，0 表示可用全量；最多640。返回实际 start/end、三项区间结果和双方缓存状态。沪深300不可用时返回503，不影响daily端点。
 - GET `/api/v1/market/600519/events/2026-12-14` 是事后事件复盘专用端点。返回T日OHLC、沪深300、20日量均值，以及以实际个股交易日计算的T+1/3/5/10收盘收益；双方日期必须相同。结果状态 `available`、`not_due`、`insufficient` 或 `missing`。该端点不属于daily bars技术特征，AI特征流水线和回测特征构造必须排除；仅在事件复盘上下文中读取。
 - 状态 network / cache / stale 表示刚从上游通过校验、命中检查缓存、上游失败使用旧缓存。无可用行情报 503，代码、交易所或参数不合法报 422。字段定义见 [行情文档](market-dashboard.md) 和 FastAPI /docs。
-- 健康检查的 data_source=mock 对应旧接口，新增 daily_source=tencent 和 daily_adjustment=none。健康检查不联网，不能证明当时外部接口可用。
+- 健康检查返回 `market_mode`、`data_source`、`daily_source=tencent` 和 `daily_adjustment=none`。正式默认 `market_mode=real`、`data_source=real`；测试/演示模式才返回mock。健康检查不联网，不能证明当时外部接口可用。
+- 正式模式下 `/api/v1/stocks/search`、`/quote`、`/history` 和 `/demo` 返回404。旧Mock服务只在显式 `MARKET_MODE=test` 或 `demo` 时可用，前端自动化测试应打开 `/demo?demo=1`。
 
 ## 原有接口
 

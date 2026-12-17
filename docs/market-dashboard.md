@@ -18,6 +18,7 @@
 ## 接口和使用范围
 
 - 个人本地测试按需、小批量访问，缓存和导出留在本机。腾讯接口未要求 Key，未找到足以确认本项目可长期存档、展示、向公众分发行情或 CSV 的书面许可。学术场景也不能据此宣称免费授权。未取得适用许可时不对外开放。学校内部课堂展示需核实校方订购范围、参与者权限和来源条款。
+- 正式运行通过 `MARKET_MODE=real` 固定真实数据路径。旧 MockDataAdapter 仅由 `MARKET_MODE=test` 或 `demo` 的独立测试页面加载。正式前端不调用旧 stocks/search、quote、history 接口，三个接口在 real 模式返回404。真实行情失败时只读取同一 security_id 的SQLite缓存，缺缓存返回503并由前端显示不可用。
 - [AkShare 说明](https://github.com/akfamily/akshare/blob/main/docs/introduction.md)限定学术研究用途。开源代码许可不覆盖上游数据。[东方财富法律声明](https://about.eastmoney.com/home/legal)明确限制未经书面同意复制、传播、演示行情。[新浪财经协议第六节](https://finance.sina.com.cn/roll/2021-05-12/doc-ikmxzfmm2033220.shtml)限制未经许可的内容使用。替换接口不会自动解决授权。
 - 公开网站需单独核实日线、沪深300、派生指标、存储期限、接口和下载分发权限，以及[巨潮公告正文](https://www.cninfo.com.cn/new/index)的缓存与展示范围。可优先采用校方已许可的历史库，或向[上证所信息网络](https://www.sseinfo.com/services/assortment/market/)及[深圳证券信息](https://www.szsi.cn/)咨询相应服务，再替换 source.py 的下载与校验逻辑。未确认前可独立保留原演示站。本版本的 ?demo=1 只改变入口，不是访问控制。
 - 本地静态文件取自 npm lightweight-charts@5.0.9（包 SHA1 22ccaf5643b4561c0accecee5d84eec78d3d058d），使用独立生产脚本及 v5 addSeries、pane 和 createSeriesMarkers 接口。按[官方署名说明](https://tradingview.github.io/lightweight-charts/docs)保留厂商标志、图表下方作者链接和 frontend/vendor/lwc 的 LICENSE、NOTICE。浏览器无 CDN 请求。
