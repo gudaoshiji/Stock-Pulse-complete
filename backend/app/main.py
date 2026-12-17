@@ -19,6 +19,17 @@ MOCK_ENABLED = MARKET_MODE in {'demo', 'test'}
 app = FastAPI(title='Stock Pulse API', version='1.3.0', description='Real A-share daily bars with local public-disclosure ingestion.')
 origins = os.getenv('CORS_ORIGINS','http://localhost:5173,http://127.0.0.1:5173').split(',')
 app.add_middleware(CORSMiddleware,allow_origins=[x.strip() for x in origins if x.strip()],allow_methods=['GET','POST'],allow_headers=['Accept','Content-Type'])
+
+@app.middleware('http')
+async def revalidate_frontend_assets(request, call_next):
+    response = await call_next(request)
+    path = request.url.path
+    if path == '/' or path.endswith(('.html', '.js', '.css')):
+        # Keep browser copies and ETags, but require a lightweight validation
+        # after deployments so HTML and its imported ES modules stay in sync.
+        response.headers['Cache-Control'] = 'no-cache, must-revalidate'
+    return response
+
 adapter = MockDataAdapter() if MOCK_ENABLED else None
 app.include_router(intel_router)
 app.include_router(market_router)

@@ -99,6 +99,8 @@
 #chart-modes{display:flex;gap:4px;background:#0b0e13;border:1px solid #273140;border-radius:9px;padding:3px}
 #daily #chart-modes button{padding:7px 11px}
 #daily #chart-modes button[aria-pressed=true]{background:#174b6b;color:#e3f6ff}
+#daily #return-latest{border:1px solid #426882;background:#193244;color:#b9e9ff;font-weight:650;padding:7px 11px}
+#daily #return-latest:hover{background:#21445a;color:#fff}
 #daily #layers button:disabled{opacity:.4}
 #relative-canvas{height:clamp(420px,52vh,620px);width:100%;background:#10141b}
 #relative-summary{display:flex;align-items:stretch;gap:8px;padding:10px 12px;flex-wrap:wrap}
@@ -113,6 +115,7 @@
 #relative-canvas p{padding:28px;color:#aab6c8}
 #daily-readout{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}
 #daily-readout .historical-selection{flex-basis:100%;color:#fff4d2;background:#55401d;border-left:3px solid #ffd166;padding:5px 9px;border-radius:4px}
+#daily-readout .crosshair-selection{flex-basis:100%;color:#b7c6d8;background:#202833;border-left:2px solid #778ca3;padding:3px 9px;border-radius:4px;font-size:11px}
 #chart-ohlc{position:relative}
 #event-overlay{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 .selection-line{position:absolute;top:28px;bottom:27px;border-left:2px dashed #ffe08a;filter:drop-shadow(0 0 5px #ffc857);z-index:3}
@@ -128,6 +131,7 @@
 .review-row>span{color:#9eacc0;flex:none}
 .review-row>strong{text-align:right;font-variant-numeric:tabular-nums;color:#e5edf5}
 .review-title{display:block;font-size:15px;line-height:1.6;margin:12px 0 4px;color:#f1f5fa}
+.volume-summary{padding:10px 11px!important;margin:11px 0!important;border-left:3px solid #e7b45b;background:#1d232c;border-radius:0 7px 7px 0;color:#f0dfbb!important;font-size:13px!important;font-weight:600}
 #event-feed>a{display:inline-block;color:#75cfff;padding:7px 0;font-size:12px}
 #event-feed h4{font-size:13px;margin:13px 0 5px;color:#b9d6ed}
 #event-feed p{white-space:pre-line;line-height:1.6;font-size:12px;color:#cbd4df;margin:8px 0}
@@ -143,6 +147,7 @@
 @media(max-width:710px){
  #chart-modes{order:-1;flex-basis:100%;justify-content:stretch}
  #chart-modes button{flex:1}
+ #daily #return-latest{font-size:11px;padding:6px 8px}
  #relative-summary>div{min-width:calc(50% - 8px);flex:1}
  #daily-source span{padding:2px 5px}
  .day-events{min-height:280px}

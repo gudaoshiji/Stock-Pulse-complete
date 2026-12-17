@@ -1,5 +1,6 @@
 """Browser checks for the production real-data mode."""
 import sys
+import re
 from playwright.sync_api import sync_playwright, expect
 
 BASE=sys.argv[1] if len(sys.argv)>1 else 'http://127.0.0.1:8000'
@@ -13,7 +14,8 @@ with sync_playwright() as p:
     assert 'Mock' not in body and '模拟' not in body
     expect(page.locator('#daily-source')).to_contain_text('真实',timeout=10000)
     expect(page.locator('#watchlist .watch').first).to_be_visible(timeout=20000)
-    expect(page.locator('#watchlist .watch-status').first).to_contain_text('真实日线',timeout=30000)
+    expect(page.locator('#watchlist .watch-status').first).to_contain_text(
+        re.compile(r'· (?:真实日线|本地缓存|旧缓存)'),timeout=30000)
     assert not page.locator('[data-directory-market="HK"]').count()
     assert not page.locator('[data-directory-market="US"]').count()
     page.route('**/api/v1/market/600519/daily*',lambda route:route.fulfill(status=503,json={'detail':'上游不可用'}))

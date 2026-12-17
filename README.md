@@ -88,13 +88,15 @@ python -m pytest backend/tests research/juflow/test_intel_pipeline.py -q
 python scripts/smoke.py
 ```
 
-本分支本地回归为78项 Python 测试通过（含原58项）；另有2项公告日期映射测试通过。WSL Ubuntu空库启动、真实贵州茅台与五粮液日线和公告幂等采集通过。`python tests/real_mode_e2e.py http://127.0.0.1:8000` 覆盖正式页面无Mock与失败不回退；`python tests/e2e.py http://127.0.0.1:8000` 需要另起 `MARKET_MODE=test` 的测试服务。有关学校服务器和授权的未验证项见[验收报告](MARKET_DASHBOARD_ACCEPTANCE.md)。若已装Node，可运行`npm --prefix frontend run check`，不是网页启动必需条件。浏览器测试需要Chromium，先启动本地服务：
+本轮最终本机回归为80项 Python 测试通过（含原58项）；另有2项公告日期映射测试通过。WSL Ubuntu空库启动、真实贵州茅台与五粮液日线和公告幂等采集通过。`python tests/real_mode_e2e.py http://127.0.0.1:8000` 覆盖正式页面无Mock与失败不回退；`tests/watchlist_e2e.py` 验证证券列表不受配置接口故障阻塞，`tests/market_final_ux_e2e.py` 验证历史价格、异常放量文字、返回最新及资源缓存更新；`python tests/e2e.py http://127.0.0.1:8000` 需要另起 `MARKET_MODE=test` 的测试服务。有关学校服务器和授权的未验证项见[验收报告](MARKET_DASHBOARD_ACCEPTANCE.md)。若已装Node，可运行`npm --prefix frontend run check`，不是网页启动必需条件。浏览器测试需要Chromium，先启动本地服务：
 
 ```bash
 python -m playwright install chromium
 python tests/e2e.py http://127.0.0.1:8000
 node --test tests/events.test.mjs
-# 使用独立测试库，下一项会触发真实行情及公告采集
+python tests/real_mode_e2e.py http://127.0.0.1:8000
+python tests/watchlist_e2e.py http://127.0.0.1:8000
+python tests/market_final_ux_e2e.py http://127.0.0.1:8000
 python tests/dashboard_e2e.py http://127.0.0.1:8000
 ```
 
