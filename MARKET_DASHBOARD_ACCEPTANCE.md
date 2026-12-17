@@ -44,6 +44,7 @@
 - Lightweight Charts 5.0.9 已设置 `attributionLogo=false`。官方 NOTICE、LICENSE 保留在 `frontend/vendor/lwc/`，页面底部提供 TradingView 可点击链接和版权文字。这个决定依据包内5.0.9 typings 的说明，前提是页面继续保留NOTICE署名和官网链接。
 - 正式浏览器验收包含默认真实行情、真实A股按需卡片、隐藏港美行情入口、Mock API 404和注入503后的空状态。测试模式另起端口运行原 `tests/e2e.py`，回归通过。
 - `python tests/real_mode_e2e.py http://127.0.0.1:18317` 通过，覆盖正式页面无Mock文字、默认贵州茅台、真实卡片、港美入口缺失和真实行情503后不显示价格。`python tests/e2e.py http://127.0.0.1:18318` 在显式 `MARKET_MODE=test` 端口通过，证明旧Mock回归已隔离。
+- 最终部署前提交为 `57231fa`。重新生成的 `.run/Stock-Pulse-third.zip` 与 `.run/stock-pulse-third.tar` 已逐文件比对，归档共115个追踪文件，没有数据库、PDF、截图、日志、密钥或虚拟环境。
 
 ## 自动化与浏览器
 
