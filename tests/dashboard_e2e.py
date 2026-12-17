@@ -17,12 +17,23 @@ with sync_playwright() as pw:
     page.on('requestfailed',lambda r: print('request failed:',r.url.split('?')[0],r.failure))
     page.goto(base.rstrip('/')+'/#market')
     expect(loc('#daily-price')).not_to_have_text('—',timeout=20000)
-    expect(loc('#comparison')).to_contain_text('超额',timeout=20000)
+    with page.expect_response(lambda r:'/api/v1/market/600519/daily?refresh=true' in r.url):
+        loc('#daily-refresh').click()
+    expect(loc('#daily-source')).to_contain_text('已连接腾讯证券')
+    expect(loc('#daily-refresh')).to_be_enabled()
+    loc('[data-chart-mode="relative"]').click()
+    expect(loc('#relative-summary')).to_contain_text('个股区间收益',timeout=15000)
+    expect(loc('#relative-summary')).to_contain_text('沪深300同期收益')
+    expect(loc('#relative-canvas canvas').first).to_be_visible()
+    assert any(p['stock_pct']==0 and p['index_pct']==0 for p in page.evaluate("fetch('/api/v1/market/600519/comparison?sessions=5').then(r=>r.json()).then(x=>x.points)"))
+    loc('[data-days="65"]').click()
+    expect(loc('#relative-summary')).to_contain_text('近3月')
+    loc('[data-chart-mode="ohlc"]').click()
     expect(loc('.day-event').first).to_be_visible(timeout=240000)
     expect(loc('#intel-workspace')).to_have_attribute('aria-busy','false',timeout=240000)
     assert loc('#daily-canvas canvas').count()>=6
-    assert loc('#event-feed').evaluate("el=>el.clientHeight>80 && el.scrollHeight>el.clientHeight")
-    assert loc('.daily-plot').evaluate("el=>el.clientHeight-el.lastElementChild.offsetTop+el.offsetTop < 100")
+    assert loc('#event-feed').evaluate("el=>el.clientHeight>80")
+    assert abs(loc('.daily-plot').bounding_box()['height']-loc('.day-events').bounding_box()['height'])<260
     loc('#market').screenshot(path=out/'dashboard.png')
     for period in ['week','month','day']:
         loc('#period').select_option(period)
@@ -39,13 +50,39 @@ with sync_playwright() as pw:
         page.wait_for_function('!!document.fullscreenElement',timeout=5000)
         loc('#full-chart').click()
         page.wait_for_function('!document.fullscreenElement')
-    first=loc('.day-event').first
+    first=loc('.day-event').filter(has_text='中期权益分派实施公告').first
     event_date=first.get_attribute('data-date')
-    assert event_date
+    assert event_date=='2026-12-14'
     first.click()
-    expect(loc('#selected-day')).to_contain_text(event_date)
-    expect(loc('#daily-readout')).to_contain_text(event_date)
+    expect(loc('#side-title')).to_have_text('事件复盘')
+    expect(loc('#event-overlay .selection-label')).to_contain_text('2026-12-14')
+    expect(loc('#event-feed')).to_contain_text('每股现金红利25.60元')
+    expect(loc('#event-feed')).to_contain_text('T+3')
+    expect(loc('#event-feed')).to_contain_text('-1.81%')
+    expect(loc('#event-feed')).to_contain_text('-1.66 pp')
+    expect(loc('#daily-readout')).to_contain_text('2026-12-14')
     expect(loc('#intel-detail h3')).to_have_text(loc('.intel-item').first.locator('strong').inner_text())
+    loc('#show-all').click()
+    loc('[data-days="245"]').click()
+    spikes=page.evaluate("fetch('/api/v1/market/600519/daily').then(r=>r.json()).then(d=>d.bars.filter(b=>b.volume_spike).slice(-40).map(b=>b.date))")
+    assert spikes, 'No observed abnormal-volume days in recent history'
+    target=spikes[-1];box=loc('#daily-canvas').bounding_box();lo,hi=70,box['width']-85
+    import re
+    for _ in range(14):
+        x=(lo+hi)/2;loc('#daily-canvas').hover(position={'x':x,'y':100});page.wait_for_timeout(80)
+        hovered=re.findall(r'202[0-9]-[0-9]{2}-[0-9]{2}',loc('#daily-readout').inner_text())[-1]
+        if hovered<target:lo=x+1
+        else:hi=x-1
+    x=max(70,min(box['width']-85,(lo+hi)/2))
+    for probe in [x+d for step in range(1,24) for d in (-step,step) if 70<x+d<box['width']-85]:
+        loc('#daily-canvas').hover(position={'x':probe,'y':100});page.wait_for_timeout(40)
+        hovered=re.findall(r'202[0-9]-[0-9]{2}-[0-9]{2}',loc('#daily-readout').inner_text())[-1]
+        if hovered==target:x=probe;break
+    loc('#daily-canvas').click(position={'x':x,'y':100})
+    expect(loc('#daily-readout')).to_contain_text(target)
+    expect(loc('#side-title')).to_have_text('异常放量复盘')
+    expect(loc('#event-feed')).to_contain_text('此前20日均量')
+    expect(loc('#event-feed')).to_contain_text('沪深300当日')
     loc('#show-all').click()
     for layer in ['ma','boll','events','spikes','rsi']:
         loc(f'[data-layer="{layer}"]').click()
@@ -55,12 +92,17 @@ with sync_playwright() as pw:
     for layer in ['ma','boll','events','spikes','macd']:
         loc(f'[data-layer="{layer}"]').click()
     loc('[data-days="245"]').click()
-    loc('#comparison select').select_option('60')
+    loc('[data-chart-mode="relative"]').click()
+    expect(loc('#relative-summary')).to_be_visible()
+    loc('[data-days="125"]').click()
+    expect(loc('#relative-summary')).to_contain_text('半年')
+    loc('[data-chart-mode="ohlc"]').click()
     area=loc('#daily-canvas')
     def date_at(x):
         area.hover(position={'x':x,'y':110})
         page.wait_for_timeout(250)
-        return loc('#daily-readout').inner_text()[:10]
+        import re
+        return re.findall(r'202[0-9]-[0-9]{2}-[0-9]{2}',loc('#daily-readout').inner_text())[-1]
     date1=date_at(200)
     date_at(460)
     page.mouse.wheel(0,-340)

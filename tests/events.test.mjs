@@ -12,7 +12,7 @@ test('pre-open, intraday, after close, midnight, weekend, no later session',()=>
   const dates=align(input,bars,item.security_id);
   assert.equal(dates.find(e=>e.item===input[0]).anchor,'2026-12-11');
   assert.equal(dates.find(e=>e.item===input[5]).anchor,null);
-  assert.deepEqual(eventMarkers(dates).map(e=>e.text),['告','告 4']);
+  assert.deepEqual(eventMarkers(dates).map(e=>e.text),['公告','公告 4']);
 });
 test('wrong stock, unknown time and pre-history',()=>{
   const input=[make(null),make('2020-01-01T00:00:00Z'),{...item,security_id:'HK:HKEX:00700'}];

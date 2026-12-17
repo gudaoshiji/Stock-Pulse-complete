@@ -35,5 +35,5 @@ export function eventMarkers(events){
   const groups=new Map();
   for(const e of events)if(e.anchor)groups.set(e.anchor,(groups.get(e.anchor)||0)+1);
   return Array.from(groups,([time,count])=>({time,position:'aboveBar',shape:'circle',
-    color:'#65c9ff',size:.65,text:count>1?'告 '+count:'告'})).sort((a,b)=>a.time.localeCompare(b.time));
+    color:'#65c9ff',size:.75,text:count>1?`公告 ${count}`:'公告'})).sort((a,b)=>a.time.localeCompare(b.time));
 }
